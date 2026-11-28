@@ -12,7 +12,9 @@ let s:bin = $GODA_BUILD_DIR . '/bin/cfg' . (has('win32') ? '.exe' : '')
 let s:opts = #{name: 'cfg', dir: $GODA_BUILD_DIR . '/cfg', bin: s:bin}
 let $GOWORK = 'kept'
 
-" Without the workspace: example.com/godalib cannot be downloaded.
+" Without the workspace ([]: the versions of go.mod): example.com/godalib
+" cannot be downloaded.
+let g:goda#workspace = []
 try
   call goda#build(s:opts)
   call s:put('no_workspace', 'built')
@@ -36,6 +38,29 @@ endtry
 call s:put('user_go_work_bin', filereadable(s:bin))
 call delete($GODA_BUILD_DIR . '/go.work')
 let $GOWORK = 'kept'
+
+" Without g:goda#workspace, the modules are found: in 'runtimepath' first,
+" then in the packages, then next to the plugins of 'runtimepath' (a plugin
+" manager keeps those it has not loaded there too).
+unlet g:goda#workspace
+let s:rtp = &runtimepath
+function! s:found(name) abort
+  try
+    call goda#build(s:opts)
+    call s:put(a:name, trim(system(shellescape(s:bin))))
+  catch
+    call s:put(a:name, v:exception)
+  endtry
+endfunction
+let &packpath = $GODA_BUILD_DIR
+execute 'set runtimepath+=' . fnameescape($GODA_BUILD_DIR . '/rtp/godalib')
+call s:found('found_rtp')
+let &runtimepath = s:rtp
+call s:found('found_pack')
+let &packpath = $GODA_BUILD_DIR . '/none'
+execute 'set runtimepath+=' . fnameescape($GODA_BUILD_DIR . '/plugged/plugin')
+call s:found('found_lazy')
+let &runtimepath = s:rtp
 
 " The workspace: the module the configuration requires is used; the other
 " one (whose go.mod cannot be resolved) is not.

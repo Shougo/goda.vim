@@ -209,7 +209,7 @@ goda#build({opts})
 		cannot be replaced: it is renamed to "{bin}.old{n}", and
 		removed by a later build once it no longer runs.
 
-		With |g:goda#workspace|, the modules of the plugins
+		With |g:goda#workspace| (set or found), the modules of the plugins
 		installed that {dir} requires are used from their
 		directories: a go.work next to {bin} says so.  The Go side
 		of a plugin is then that of its Vim script installed, without
@@ -325,8 +325,22 @@ g:goda#workspace
 		which |goda#build()| uses (go.work) instead of the versions
 		the configuration requires.  goda-pm.vim sets it to those of
 		its plugins (those you develop in a local directory too).
-		Only the modules the configuration requires are used.  Set
-		it to [] to build with the versions of go.mod.
+		Only the modules the configuration requires are used, the
+		first directory of each.  Set it to [] to build with the
+		versions of go.mod.
+
+		When it is not set (another plugin manager), they are
+		found, the directories with a go.mod in this order:
+		- those of 'runtimepath'
+		- the packages of 'packpath' ("pack/*/start/*" and
+		  "pack/*/opt/*")
+		- the directories next to those of 'runtimepath' with a
+		  go.mod: a plugin manager keeps its plugins in one
+		  directory, those it has not loaded yet too.
+		A plugin installed elsewhere and not loaded yet (lazy) is
+		not found: it is built with the version of go.mod.  Do not
+		load the plugins with Go code (the UIs too) lazily, or set
+		this variable.
 
 		The go.mod of the configuration is not updated: it is the
 		least versions, still used where the workspace is not.
@@ -338,13 +352,13 @@ g:goda#workspace
 		  while |goda#build()| builds it.  (Or give gopls that
 		  go.work in $GOWORK.)
 		- The first build, before the plugins are installed: the
-		  workspace is still empty.
+		  workspace is still empty (or not found).
 		- A plugin the configuration does not require yet: only
 		  the modules it requires are used.  "go mod tidy" (run
 		  by |goda#build()|) requires its latest release; when
 		  what you import is not released yet, it fails: require
 		  the module by hand.
-		Default: []
+		Default: not set (found)
 
 ==============================================================================
 WRITING A PLUGIN                                                 *goda-plugin*
@@ -492,8 +506,9 @@ goda.vim (or a plugin that bundles it), run in the module of the binary: >
 and build again.  The protocol version changes only when an old binary and a
 new Vim script can no longer work together.
 
-With |g:goda#workspace| (goda-pm.vim sets it), |goda#build()| builds with
-the plugins installed: after updating them, build again, without "go get".
+|goda#build()| builds with the plugins installed (|g:goda#workspace|: those
+of goda-pm.vim, or those found): after updating them, build again, without
+"go get".
 go.mod is still used elsewhere (gopls, say): see |g:goda#workspace|.
 
 ==============================================================================

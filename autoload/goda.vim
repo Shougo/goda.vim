@@ -517,9 +517,9 @@ function! s:rebuild(names, module) abort
         \ . a:module . ' && go mod tidy) and ' . how
 endfunction
 
-" Is the Go module MODULE one of g:goda#workspace?
+" Is the Go module MODULE one of the workspace (s:workspace())?
 function! s:in_workspace(module) abort
-  for dir in get(g:, 'goda#workspace', [])
+  for dir in s:workspace()
     if s:go_mod(dir)[0] ==# a:module
       return 1
     endif
@@ -799,8 +799,57 @@ function! s:go_older(a, b) abort
   return 0
 endfunction
 
-" Write the go.work FILE of the module DIR and the modules of
-" g:goda#workspace it requires, and give its path ('' when it requires none)
+" The directories of the Go modules of the plugins installed: those of
+" g:goda#workspace when it is set (goda-pm.vim sets it; [] for the versions
+" of go.mod), else those found (s:find_workspace()).
+function! s:workspace() abort
+  return exists('g:goda#workspace') ? g:goda#workspace : s:find_workspace()
+endfunction
+
+" The directories with a go.mod, in this order: those of 'runtimepath', the
+" packages of 'packpath' (start and opt), and the directories next to those
+" of 'runtimepath' with a go.mod: a plugin manager keeps its plugins in one
+" directory, those it has not loaded yet (lazy) too. The first directory of
+" a module is used (s:write_go_work()), and only the modules the
+" configuration requires.
+function! s:find_workspace() abort
+  let dirs = []
+  let parents = []
+  for dir in s:split_option(&runtimepath)
+    let dir = s:full_dir(expand(dir, 1))
+    if filereadable(dir . '/go.mod')
+      call add(dirs, dir)
+      call add(parents, fnamemodify(dir, ':h'))
+    endif
+  endfor
+  let files = globpath(&packpath, 'pack/*/start/*/go.mod', 1, 1)
+        \ + globpath(&packpath, 'pack/*/opt/*/go.mod', 1, 1)
+  for parent in uniq(sort(parents))
+    let files += globpath(escape(parent, ','), '*/go.mod', 1, 1)
+  endfor
+  let dirs += map(files, {_, f -> s:full_dir(fnamemodify(f, ':h'))})
+  " (A directory found twice is there once.)
+  let found = []
+  for dir in dirs
+    if index(found, dir) < 0
+      call add(found, dir)
+    endif
+  endfor
+  return found
+endfunction
+
+" DIR full, without a separator at the end.
+function! s:full_dir(dir) abort
+  return fnamemodify(a:dir, ':p')->substitute('.\zs[/\\]$', '', '')
+endfunction
+
+" The items of the option VALUE (a comma separated list, "\," a comma).
+function! s:split_option(value) abort
+  return split(a:value, '\\\@<!,')->map({_, v -> substitute(v, '\\,', ',', 'g')})
+endfunction
+
+" Write the go.work FILE of the module DIR and the modules of the
+" workspace (s:workspace()) it requires, and give its path ('' when it requires none)
 " and the modules used, [module, directory] each.
 function! s:write_go_work(dir, file) abort
   call delete(a:file)
@@ -809,7 +858,7 @@ function! s:write_go_work(dir, file) abort
   let go = s:go_mod(a:dir)[1]
   let uses = []
   let seen = {}
-  for module_dir in get(g:, 'goda#workspace', [])
+  for module_dir in s:workspace()
     let [module, module_go] = s:go_mod(module_dir)
     if module ==# '' || !has_key(requires, module) || has_key(seen, module)
       continue

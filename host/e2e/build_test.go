@@ -77,6 +77,16 @@ func TestBuild(t *testing.T) {
 				"proxy/example.com/godalib/@v/list":        "v1.0.0\n",
 				"proxy/example.com/godalib/@v/v1.0.0.info": "{\"Version\":\"v1.0.0\"}\n",
 				"proxy/example.com/godalib/@v/v1.0.0.mod":  "module example.com/godalib\n\ngo 1.21\n",
+				// Found without g:goda#workspace: in 'runtimepath', in a
+				// package, and next to a plugin of 'runtimepath' (a lazy one
+				// of a plugin manager).
+				"rtp/godalib/go.mod":        "module example.com/godalib\n\ngo 1.21\n",
+				"rtp/godalib/lib.go":        "package godalib\n\nconst Where = \"runtimepath\"\n",
+				"pack/p/opt/godalib/go.mod": "module example.com/godalib\n\ngo 1.21\n",
+				"pack/p/opt/godalib/lib.go": "package godalib\n\nconst Where = \"pack\"\n",
+				"plugged/plugin/go.mod":     "module example.com/plugin\n\ngo 1.21\n",
+				"plugged/godalib/go.mod":    "module example.com/godalib\n\ngo 1.21\n",
+				"plugged/godalib/lib.go":    "package godalib\n\nconst Where = \"lazy\"\n",
 				// Not required by the configuration, and broken.
 				"other/go.mod": "module example.com/other\n\ngo 1.99\n\nrequire nonexistent.invalid/x v1.0.0\n",
 			})
@@ -108,6 +118,9 @@ func TestBuild(t *testing.T) {
 				"no_workspace_hint": "0",
 				"user_go_work":      "failed",
 				"user_go_work_bin":  "0",
+				"found_rtp":         "runtimepath",
+				"found_pack":        "pack",
+				"found_lazy":        "lazy",
 				"workspace":         "workspace",
 				"gowork_restored":   "kept",
 				"go_version":        "['go 1.22.1']",
