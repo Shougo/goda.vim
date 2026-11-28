@@ -10,7 +10,8 @@
 "                          of Neovim, ~/.vim of Vim)
 "   g:goda_foo#binary      a binary the user builds; by default the binary
 "                          is {cache}/goda-foo/goda-foo, built by goda.vim
-"                          when there is none or it is of another version
+"                          when there is none, its sources are newer
+"                          (goda#outdated()), or it is of another version
 "   goda_foo#build()       the function of the plugin that builds it (the
 "                          errors say to call it)
 
