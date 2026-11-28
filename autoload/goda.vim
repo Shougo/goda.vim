@@ -316,6 +316,8 @@ function! s:autostart(plugin) abort
     " protocol (built before an update).
     if !empty(build) && !executable(build.bin)
       call s:auto_build(a:plugin, build, 'there is no binary')
+    elseif !empty(build) && s:stale(build.bin)
+      call s:auto_build_stale(a:plugin, build)
     endif
     let s:mismatched = ''
     try
@@ -354,6 +356,29 @@ endfunction
 function! s:auto_build(plugin, build, reason) abort
   echomsg 'goda: building the binary of "' . a:plugin . '" (' . a:reason . ')'
   call a:build.build()
+endfunction
+
+" Build the binary of PLUGIN again, its sources being newer: when that
+" fails, the old binary is started all the same (with a warning), and not
+" built again until the sources change once more.
+function! s:auto_build_stale(plugin, build) abort
+  let failed = a:build.bin . '.failed'
+  try
+    call s:auto_build(a:plugin, a:build, 'its sources are newer')
+    call delete(failed)
+  catch
+    call writefile([], failed)
+    echohl WarningMsg
+    echomsg 'goda: building the binary of "' . a:plugin . '" failed; the old one is used: '
+          \ . v:exception
+    echohl None
+  endtry
+endfunction
+
+" Are the sources of BIN newer than it, or than its last failed build
+" (s:auto_build_stale())?
+function! s:stale(bin) abort
+  return s:newer(a:bin, max([getftime(a:bin), getftime(a:bin . '.failed')]))
 endfunction
 
 " ---------------------------------------------------------------------------
@@ -687,7 +712,104 @@ function! goda#build(opts) abort
     call delete(tmp)
     throw label . ': cannot replace ' . bin
   endif
+  call s:write_stamp(dir, bin, work)
   echomsg label . ': built ' . bin
+endfunction
+
+" Are the sources goda#build() built BIN from newer than it, or gone? 0
+" when they are not, or when that is not known: BIN was not built by
+" goda#build() (or by an older goda.vim).
+function! goda#outdated(bin) abort
+  let bin = fnamemodify(expand(a:bin, 1), ':p')
+  return s:newer(bin, getftime(bin))
+endfunction
+
+" Write the stamp of BIN, built from the module DIR with the go.work WORK
+" ('' for none): what goda#outdated() compares it with, as make does.
+"   git	the directories of the modules in a git repository: their
+"	HEAD, its branch and the packed refs (a pull or a checkout
+"	changes one)
+"   files	the files of the other modules (that of DIR always: the
+"	configuration, often in a repository that changes for other
+"	reasons): the Go files and the files embedded of their packages,
+"	the directories of these (a file added or removed), go.mod and
+"	go.sum
+" The modules of the module cache, of a version, do not change. Without
+" the stamp (go list failed), BIN is never outdated.
+function! s:write_stamp(dir, bin, work) abort
+  let stamp = a:bin . '.stamp'
+  call delete(stamp)
+  let [out, failed] = s:go(a:dir,
+        \ 'list -deps -json=Dir,Standard,Module,GoFiles,CgoFiles,EmbedFiles .',
+        \ a:work ==# '' ? 'off' : a:work)
+  if failed
+    return
+  endif
+  " A stream of objects: one list.
+  let json = matchstr(out, '\%(^\|\n\)\zs{\_.*\n}')->substitute('\n}\n{', '\n},\n{', 'g')
+  try
+    let packages = json_decode('[' . json . ']')
+  catch
+    return
+  endtry
+  let config = s:go_mod(a:dir)[0]
+  let git = []
+  let files = []
+  let modules = {}
+  for p in packages
+    let m = get(p, 'Module', {})
+    if get(p, 'Standard', v:false) || empty(m) || get(m, 'Version', '') !=# ''
+      continue
+    endif
+    if get(m, 'Path', '') !=# config && isdirectory(m.Dir . '/.git')
+      if !has_key(modules, m.Dir)
+        call add(git, m.Dir)
+      endif
+    else
+      if !has_key(modules, m.Dir)
+        let files += [m.Dir . '/go.mod', m.Dir . '/go.sum']
+              \ ->filter({_, f -> filereadable(f)})
+      endif
+      call add(files, p.Dir)
+      for f in get(p, 'GoFiles', []) + get(p, 'CgoFiles', []) + get(p, 'EmbedFiles', [])
+        call add(files, p.Dir . '/' . f)
+      endfor
+    endif
+    let modules[m.Dir] = 1
+  endfor
+  call writefile([json_encode(#{git: git, files: files})], stamp)
+endfunction
+
+" Is a source of BIN (its stamp) newer than the time SINCE, or gone?
+function! s:newer(bin, since) abort
+  let stamp = a:bin . '.stamp'
+  if !filereadable(stamp)
+    return 0
+  endif
+  try
+    let deps = json_decode(join(readfile(stamp), ''))
+  catch
+    return 0
+  endtry
+  for dir in get(deps, 'git', [])
+    let head = dir . '/.git/HEAD'
+    if !filereadable(head)
+      return 1
+    endif
+    let ref = matchstr(get(readfile(head, '', 1), 0, ''), '^ref:\s*\zs\S\+')
+    for f in [head, dir . '/.git/packed-refs'] + (ref ==# '' ? [] : [dir . '/.git/' . ref])
+      if getftime(f) > a:since
+        return 1
+      endif
+    endfor
+  endfor
+  for f in get(deps, 'files', [])
+    let t = getftime(f)
+    if t < 0 || t > a:since
+      return 1
+    endif
+  endfor
+  return 0
 endfunction
 
 " On MS-Windows a binary that runs (in another Vim, or one still exiting)

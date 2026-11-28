@@ -219,6 +219,43 @@ call goda#register('test', s:auto_bin, #{version: 4, module: 'example.com/test',
 call s:rec('auto_build_version', {-> goda#request('test', 'echo', 'x')})
 call s:rec('auto_build_version_again', {-> goda#request('test', 'echo', 'x')})
 call s:add("auto_build_version_builds\t" . s:builds)
+" Sources newer than the binary (its stamp, as goda#build() writes it):
+" built again. When that fails, the old binary is used, with a warning, and
+" it is not built again until the sources change once more.
+call goda#stop()
+sleep 100m
+call s:build_copy()
+let s:stale_src = tempname()
+call writefile(['x'], s:stale_src)
+call writefile([json_encode(#{git: [], files: [s:stale_src]})], s:auto_bin . '.stamp')
+sleep 1100m
+call writefile(['y'], s:stale_src)
+let s:before = s:builds
+call goda#register('test', s:auto_bin, #{version: 3, build: function('s:build_copy'), bin: s:auto_bin})
+call s:rec('auto_build_stale', {-> goda#request('test', 'echo', 'stale')})
+call s:add("auto_build_stale_builds\t" . (s:builds - s:before))
+call goda#stop()
+sleep 100m
+function! s:build_fail() abort
+  let s:builds += 1
+  throw 'goda-test: go build failed'
+endfunction
+sleep 1100m
+call writefile(['z'], s:stale_src)
+let s:before = s:builds
+messages clear
+call goda#register('test', s:auto_bin, #{version: 3, build: function('s:build_fail'), bin: s:auto_bin})
+call s:rec('auto_build_stale_failed', {-> goda#request('test', 'echo', 'old')})
+call s:add("auto_build_stale_warned\t" . (execute('messages') =~# 'failed; the old one is used'))
+call goda#stop()
+sleep 100m
+call goda#register('test', s:auto_bin, #{version: 3, build: function('s:build_fail'), bin: s:auto_bin})
+call s:rec('auto_build_stale_again', {-> goda#request('test', 'echo', 'old')})
+call s:add("auto_build_stale_failed_builds\t" . (s:builds - s:before))
+call goda#stop()
+sleep 100m
+call delete(s:auto_bin . '.stamp')
+call delete(s:auto_bin . '.failed')
 " Not with g:goda#auto_build 0. (A binary that is not there: on Windows,
 " that refused above cannot be deleted while it is still exiting.)
 let s:no_bin = tempname() . (has('win32') ? '.exe' : '')

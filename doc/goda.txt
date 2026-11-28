@@ -123,16 +123,24 @@ goda#register({plugin}, {starter} [, {opts}])
 				message ("go get -u {module}").
 		  build		A |Funcref| that builds its binary, "bin"
 				(as |goda#build()| does): it is built when
-				it is started and there is none, and once
-				again when |goda#start()| refuses it for its
-				version (that of the Vim script, or of the
-				protocol).  A plugin gives it for the binary
-				it builds, not for one the user gives.  Not
-				with |g:goda#auto_build| 0.
+				it is started and there is none, when its
+				sources are newer (|goda#outdated()|), and
+				once again when |goda#start()| refuses it for
+				its version (that of the Vim script, or of
+				the protocol).  When the sources are newer
+				and the build fails, the old binary is
+				started, with a warning, and not built again
+				until the sources change once more.  A plugin
+				gives it for the binary it builds, not for
+				one the user gives.  Not with
+				|g:goda#auto_build| 0.
 		  bin		The binary "build" builds.
 		A plugin bumps its version when its Vim script and its
 		binary no longer work together: its users are told to
-		build again instead of meeting an unknown function. >vim
+		build again instead of meeting an unknown function.  (A
+		binary built by |goda#build()| is built again anyway when
+		the plugin is updated: the version is for the binaries
+		that are not, and for a build that fails.) >vim
 
 			call goda#register('hello', function('s:start'),
 			      \ #{version: 1, module: 'github.com/you/hello'})
@@ -208,6 +216,8 @@ goda#build({opts})
 		On MS-Windows, a binary that still runs (in another Vim, say)
 		cannot be replaced: it is renamed to "{bin}.old{n}", and
 		removed by a later build once it no longer runs.
+		"{bin}.stamp" says what it was built from, for
+		|goda#outdated()|.
 
 		With |g:goda#workspace| (set or found), the modules of the plugins
 		installed that {dir} requires are used from their
@@ -218,6 +228,26 @@ goda#build({opts})
 		they do not have ("no required module provides package"):
 		a plugin installed older than {dir} needs is updated, not
 		"go get" in {dir}.
+
+                                                             *goda#outdated()*
+goda#outdated({bin})
+		1 when the sources |goda#build()| built {bin} from are newer
+		than it, or gone, as make says (the binary is built again
+		when it is started: "build" of |goda#register()|):
+		- The modules in a git repository (their ".git" directory):
+		  its HEAD, its branch or its packed refs.  A pull or a
+		  checkout changes one, whatever files it changes.
+		- The other modules, and the configuration module always
+		  (often in a repository that changes for other reasons):
+		  the Go files and the files embedded of their packages,
+		  the directories of these (a file added or removed), go.mod
+		  and go.sum.
+		- Not the modules of the module cache (of a version): they
+		  do not change.
+		0 when they are not, or when it is not known: {bin} was not
+		built by |goda#build()| (or by an older goda.vim).
+		The times are in seconds: a change within the second of the
+		build is not seen.
 
                                                       *goda#configured#new()*
 goda#configured#new({name} [, {opts}])
@@ -284,7 +314,8 @@ VARIABLES                                                     *goda-variables*
 g:goda#auto_build
 		0: a binary is not built when it is started: with no binary,
 		or of another version, the start fails and says to build it
-		(see "build" of |goda#register()|).
+		(see "build" of |goda#register()|); one older than its
+		sources is started as it is.
 		Default: 1
 
                                                       *g:goda#request_timeout*

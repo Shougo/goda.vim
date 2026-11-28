@@ -61,6 +61,14 @@ let &packpath = $GODA_BUILD_DIR . '/none'
 execute 'set runtimepath+=' . fnameescape($GODA_BUILD_DIR . '/plugged/plugin')
 call s:found('found_lazy')
 let &runtimepath = s:rtp
+" A module in a git repository: its refs, not its files.
+call s:put('stamp_git', len(json_decode(join(readfile(s:bin . '.stamp'), '')).git))
+sleep 1100m
+let s:lazy = $GODA_BUILD_DIR . '/plugged/godalib'
+call writefile(readfile(s:lazy . '/lib.go'), s:lazy . '/lib.go')
+call s:put('outdated_git_file', goda#outdated(s:bin))
+call writefile(readfile(s:lazy . '/.git/refs/heads/main'), s:lazy . '/.git/refs/heads/main')
+call s:put('outdated_git', goda#outdated(s:bin))
 
 " The workspace: the module the configuration requires is used; the other
 " one (whose go.mod cannot be resolved) is not.
@@ -76,6 +84,27 @@ let s:work = readfile($GODA_BUILD_DIR . '/bin/go.work')
 call s:put('go_version', filter(copy(s:work), 'v:val =~# "^go "'))
 call s:put('uses', len(filter(copy(s:work), 'v:val =~# "^\t"')))
 call s:put('other_used', len(filter(copy(s:work), 'v:val =~# "other"')))
+
+" Outdated as make says: a file of the sources (of the modules not in a git
+" repository) newer than the binary, or a file added.
+call s:put('outdated_built', goda#outdated(s:bin))
+let s:stamp = json_decode(join(readfile(s:bin . '.stamp'), ''))
+call s:put('stamp_files', [
+      \ len(filter(copy(s:stamp.files), {_, f -> f =~# '[/\\]lib[/\\]lib\.go$'})),
+      \ len(filter(copy(s:stamp.files), {_, f -> f =~# '[/\\]cfg[/\\]main\.go$'})),
+      \ len(s:stamp.git)])
+let s:lib = $GODA_BUILD_DIR . '/lib'
+sleep 1100m
+call writefile(readfile(s:lib . '/lib.go'), s:lib . '/lib.go')
+call s:put('outdated_file', goda#outdated(s:bin))
+call goda#build(s:opts)
+call s:put('outdated_rebuilt', goda#outdated(s:bin))
+sleep 1100m
+call writefile(['package godalib'], s:lib . '/extra.go')
+call s:put('outdated_dir', goda#outdated(s:bin))
+call goda#build(s:opts)
+" Not known: no stamp.
+call s:put('outdated_none', goda#outdated($GODA_BUILD_DIR . '/none'))
 
 " A configuration that needs a package the plugin installed does not have:
 " the build failure says which module comes from where, and why.
