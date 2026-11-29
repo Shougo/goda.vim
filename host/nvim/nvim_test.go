@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"reflect"
+	"sync"
 	"testing"
 	"time"
 
@@ -276,5 +277,58 @@ func TestTypedResult(t *testing.T) {
 	want := []any{map[string]any{"p": map[string]any{"event": "BufEnter", "filetypes": []any{"go"}}}}
 	if e != nil || !reflect.DeepEqual(res, want) {
 		t.Fatalf("result %#v, error %v", res, e)
+	}
+}
+
+// A response to a request the plugin gave up (its context was done) is
+// dropped without a word: Neovim answers it all the same, later. One to a
+// request never made is still logged.
+func TestResponseOfCanceledRequest(t *testing.T) {
+	cancels := make(chan context.CancelFunc, 1)
+	table := testTable()
+	table["t.cancel"] = func(ctx context.Context, h sdk.Host, _ []any) (any, error) {
+		ctx, cancel := context.WithCancel(ctx)
+		cancels <- cancel
+		return h.Call(ctx, "f")
+	}
+	var mu sync.Mutex
+	var logs []string
+	toPluginR, toPluginW := io.Pipe()
+	fromPluginR, fromPluginW := io.Pipe()
+	done := make(chan error, 1)
+	go func() {
+		err := ServeIO(context.Background(), toPluginR, fromPluginW, table, func(format string, args ...any) {
+			mu.Lock()
+			logs = append(logs, fmt.Sprintf(format, args...))
+			mu.Unlock()
+		})
+		fromPluginW.Close()
+		done <- err
+	}()
+	t.Cleanup(func() {
+		toPluginW.Close()
+		<-done
+	})
+	ed := &fakeEditor{t: t, to: toPluginW, dec: msgpack.NewDecoder(fromPluginR)}
+
+	ed.send([]any{int64(0), int64(1), "t.cancel", []any{}})
+	call := ed.recv()
+	id := call[1].(int64)
+	(<-cancels)()
+	if errVal, _ := response(t, ed.recv(), 1); errVal == nil {
+		t.Fatal("the canceled call did not fail")
+	}
+	// Neovim answers it later, and a request never made is answered too.
+	ed.send([]any{int64(1), id, nil, "late"})
+	ed.send([]any{int64(1), int64(9999), nil, "unknown"})
+	// (A request after them: they are read before its response.)
+	ed.send([]any{int64(0), int64(2), "t.echo", []any{"x"}})
+	response(t, ed.recv(), 2)
+
+	mu.Lock()
+	defer mu.Unlock()
+	want := []string{"response for unknown request 9999"}
+	if !reflect.DeepEqual(logs, want) {
+		t.Fatalf("logs = %q, want %q", logs, want)
 	}
 }

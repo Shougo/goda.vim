@@ -7,6 +7,7 @@ import (
 	"io"
 	"reflect"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -283,5 +284,60 @@ func TestNotify(t *testing.T) {
 	ed.send(fmt.Sprintf(`[%s, [0, 1]]`, call[3]))
 	if res, errMsg := envelope(t, ed.recv(), "1"); errMsg != "" || res.(json.Number).String() != "1" {
 		t.Fatalf("result %v, error %q", res, errMsg)
+	}
+}
+
+// An answer to a call the plugin gave up (its context was done) is dropped
+// without a word: Vim answers it all the same, later. One to a call never
+// made is still logged.
+func TestAnswerOfCanceledCall(t *testing.T) {
+	cancels := make(chan context.CancelFunc, 1)
+	table := testTable()
+	table["t.cancel"] = func(ctx context.Context, h sdk.Host, _ []any) (any, error) {
+		ctx, cancel := context.WithCancel(ctx)
+		cancels <- cancel
+		return h.Call(ctx, "f")
+	}
+	var mu sync.Mutex
+	var logs []string
+	toPluginR, toPluginW := io.Pipe()
+	fromPluginR, fromPluginW := io.Pipe()
+	done := make(chan error, 1)
+	go func() {
+		err := ServeIO(context.Background(), toPluginR, fromPluginW, table, func(format string, args ...any) {
+			mu.Lock()
+			logs = append(logs, fmt.Sprintf(format, args...))
+			mu.Unlock()
+		})
+		fromPluginW.Close()
+		done <- err
+	}()
+	t.Cleanup(func() {
+		toPluginW.Close()
+		<-done
+	})
+	dec := json.NewDecoder(fromPluginR)
+	dec.UseNumber()
+	ed := &fakeEditor{t: t, to: toPluginW, dec: dec}
+
+	ed.send(`[1, ["t.cancel"]]`)
+	call := ed.recv()
+	id := call[3].(json.Number).String()
+	(<-cancels)()
+	if _, errMsg := envelope(t, ed.recv(), "1"); errMsg == "" {
+		t.Fatal("the canceled call did not fail")
+	}
+	// Vim answers it later, and a call never made is answered too.
+	ed.send(`[` + id + `, [0, "late"]]`)
+	ed.send(`[-9999, [0, "unknown"]]`)
+	// (A request after them: they are read before its answer.)
+	ed.send(`[2, ["t.echo", "x"]]`)
+	envelope(t, ed.recv(), "2")
+
+	mu.Lock()
+	defer mu.Unlock()
+	want := []string{"answer for unknown call -9999"}
+	if !reflect.DeepEqual(logs, want) {
+		t.Fatalf("logs = %q, want %q", logs, want)
 	}
 }

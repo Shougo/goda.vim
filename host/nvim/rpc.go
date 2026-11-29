@@ -45,9 +45,12 @@ type rpc struct {
 
 	inflight sync.WaitGroup // handlers still running; serve waits for them
 
-	mu       sync.Mutex // guards the fields below
-	nextID   int64
-	pending  map[int64]chan reply
+	mu      sync.Mutex // guards the fields below
+	nextID  int64
+	pending map[int64]chan reply
+	// The requests given up (their context was done): Neovim answers them
+	// all the same, later, and the answers are dropped without a word.
+	canceled map[int64]struct{}
 	handlers map[string]handlerFunc
 	closed   bool
 	done     chan struct{}
@@ -62,6 +65,7 @@ func newRPC(r io.Reader, w io.Writer, logf func(string, ...any)) *rpc {
 		w:        w,
 		logf:     logf,
 		pending:  map[int64]chan reply{},
+		canceled: map[int64]struct{}{},
 		handlers: map[string]handlerFunc{},
 		seq:      order.New(),
 		done:     make(chan struct{}),
@@ -125,9 +129,13 @@ func (c *rpc) serve(ctx context.Context) error {
 			c.mu.Lock()
 			ch, ok := c.pending[id]
 			delete(c.pending, id)
+			_, canceled := c.canceled[id]
+			delete(c.canceled, id)
 			c.mu.Unlock()
 			if !ok {
-				c.logf("response for unknown request %d", id)
+				if !canceled {
+					c.logf("response for unknown request %d", id)
+				}
 				continue
 			}
 			if msg[2] != nil {
@@ -228,7 +236,7 @@ func (c *rpc) call(ctx context.Context, method string, params ...any) (any, erro
 	case r := <-ch:
 		return r.result, r.err
 	case <-ctx.Done():
-		c.drop(id)
+		c.cancel(id)
 		return nil, ctx.Err()
 	case <-c.done:
 		return nil, errClosed
@@ -238,6 +246,16 @@ func (c *rpc) call(ctx context.Context, method string, params ...any) (any, erro
 func (c *rpc) drop(id int64) {
 	c.mu.Lock()
 	delete(c.pending, id)
+	c.mu.Unlock()
+}
+
+// cancel gives up the request id: its response, when it comes, is dropped.
+func (c *rpc) cancel(id int64) {
+	c.mu.Lock()
+	if _, ok := c.pending[id]; ok {
+		delete(c.pending, id)
+		c.canceled[id] = struct{}{}
+	}
 	c.mu.Unlock()
 }
 

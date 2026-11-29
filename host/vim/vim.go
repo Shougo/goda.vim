@@ -117,8 +117,11 @@ type conn struct {
 	mu      sync.Mutex // guards the fields below
 	last    int64      // last id handed out; ids count down from -1
 	pending map[int64]chan reply
-	closed  bool
-	done    chan struct{}
+	// The calls given up (their context was done): Vim answers them all
+	// the same, later, and the answers are dropped without a word.
+	canceled map[int64]struct{}
+	closed   bool
+	done     chan struct{}
 }
 
 func newConn(r io.Reader, w io.Writer, logf func(string, ...any)) *conn {
@@ -131,6 +134,7 @@ func newConn(r io.Reader, w io.Writer, logf func(string, ...any)) *conn {
 		logf:     logf,
 		handlers: map[string]sdk.Handler{},
 		pending:  map[int64]chan reply{},
+		canceled: map[int64]struct{}{},
 		done:     make(chan struct{}),
 		seq:      order.New(),
 	}
@@ -279,7 +283,7 @@ func (c *conn) call(ctx context.Context, fn string, args []any) (any, error) {
 	case r := <-ch:
 		return r.value, r.err
 	case <-ctx.Done():
-		c.drop(id)
+		c.cancel(id)
 		return nil, ctx.Err()
 	case <-c.done:
 		return nil, errClosed
@@ -290,9 +294,13 @@ func (c *conn) deliver(id int64, raw json.RawMessage) {
 	c.mu.Lock()
 	ch, ok := c.pending[id]
 	delete(c.pending, id)
+	_, canceled := c.canceled[id]
+	delete(c.canceled, id)
 	c.mu.Unlock()
 	if !ok {
-		c.logf("answer for unknown call %d", id)
+		if !canceled {
+			c.logf("answer for unknown call %d", id)
+		}
 		return
 	}
 	v, err := jsonval.Decode(raw)
@@ -302,6 +310,16 @@ func (c *conn) deliver(id int64, raw json.RawMessage) {
 func (c *conn) drop(id int64) {
 	c.mu.Lock()
 	delete(c.pending, id)
+	c.mu.Unlock()
+}
+
+// cancel gives up the call id: its answer, when it comes, is dropped.
+func (c *conn) cancel(id int64) {
+	c.mu.Lock()
+	if _, ok := c.pending[id]; ok {
+		delete(c.pending, id)
+		c.canceled[id] = struct{}{}
+	}
 	c.mu.Unlock()
 }
 
