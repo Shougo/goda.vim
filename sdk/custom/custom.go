@@ -23,10 +23,13 @@ package custom
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
 	"maps"
 	"reflect"
+
+	"github.com/Shougo/goda.vim/sdk"
 )
 
 // Map is options as Vim sends them.
@@ -257,4 +260,25 @@ func DecodeParams[T any](params Map, defaults T) (T, error) {
 		return defaults, fmt.Errorf("invalid params: %w", err)
 	}
 	return p, nil
+}
+
+// OptionsHandler is the method options(name) of a plugin of sessions: the
+// options of the session name (current gives them, or false when there is
+// none), or those a start of name would have, without options of its own
+// (goda_foo#get_current(), say).
+func (p *Patches[T]) OptionsHandler(current func(name string) (T, bool)) sdk.Handler {
+	return func(_ context.Context, _ sdk.Host, params []any) (any, error) {
+		var name string
+		if err := sdk.DecodeArgs(params, &name); err != nil {
+			return nil, err
+		}
+		if o, ok := current(name); ok {
+			return ToMap(o)
+		}
+		o, _, err := p.Resolve(Map{"name": name}, Request{})
+		if err != nil {
+			return nil, err
+		}
+		return ToMap(o)
+	}
 }

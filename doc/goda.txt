@@ -440,6 +440,13 @@ goda-hex use it: >go
 `custom.Params(names...)` merges those options param by param (as
 ddt.vim); `custom.Deep()` merges every map recursively, a nil value
 unset (as ddu.vim); `custom.Strict()` makes an unknown option an error.
+`c.OptionsHandler(current)` is the method options(name) of a plugin of
+sessions: the options of the session (current gives them), or those a
+start of name would have (goda_term#get_current(), say).
+
+A plugin built from the configuration of the user is `sdk.Broken(name,
+version, err, methods)` when that configuration is invalid: its "status"
+answers err (see |goda#configured#new()|), and its methods fail with it.
 
 `sdk.Host` is the editor: `Call(ctx, fn, args...)` calls a Vim function,
 `Notify(ctx, fn, args...)` calls one without waiting for it, `Eval` evaluates

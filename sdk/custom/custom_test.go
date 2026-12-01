@@ -1,6 +1,7 @@
 package custom_test
 
 import (
+	"context"
 	"encoding/json"
 	"reflect"
 	"strings"
@@ -155,5 +156,27 @@ func TestToMapNumbers(t *testing.T) {
 	}
 	if o.I != 20 || o.F != 0.5 || pm["i"] != json.Number("20") {
 		t.Errorf("Resolve = %+v, %#v", o, pm)
+	}
+}
+
+// options(name): the options of the session, or those a start of name
+// would have (with its local options).
+func TestOptionsHandler(t *testing.T) {
+	c := custom.New[options](custom.Params("uiParams"))
+	_ = c.PatchGlobal(options{UI: "a"})
+	_ = c.PatchLocal("s", options{UI: "b"})
+	running := map[string]options{"r": {Name: "r", UI: "x"}}
+	h := c.OptionsHandler(func(name string) (options, bool) {
+		o, ok := running[name]
+		return o, ok
+	})
+	for name, ui := range map[string]string{"r": "x", "s": "b", "t": "a"} {
+		v, err := h(context.Background(), nil, []any{name})
+		if m, _ := v.(custom.Map); err != nil || m["name"] != name || m["ui"] != ui {
+			t.Errorf("options(%q) = %v, %v, want ui %q", name, v, err, ui)
+		}
+	}
+	if _, err := h(context.Background(), nil, nil); err == nil {
+		t.Error("options(): no error")
 	}
 }
