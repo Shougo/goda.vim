@@ -114,6 +114,19 @@ func (testPlugin) Handlers() map[string]sdk.Handler {
 			return h.Eval(ctx, "get(g:, 'goda_notified', 'not yet')")
 		},
 
+		// later answers at once, and notifies from two goroutines after
+		// that: the Host may be kept and used after the handler returns,
+		// from any goroutine.
+		"later": func(_ context.Context, h sdk.Host, _ []any) (any, error) {
+			for i := 1; i <= 2; i++ {
+				go func() {
+					time.Sleep(200 * time.Millisecond)
+					h.Notify(context.Background(), "execute", fmt.Sprintf("let g:goda_later = add(get(g:, 'goda_later', []), %d)", i))
+				}()
+			}
+			return "now", nil
+		},
+
 		// stdout carries the protocol and must stay clean.
 		"shout": func(context.Context, sdk.Host, []any) (any, error) {
 			fmt.Println("this goes to stdout")

@@ -459,6 +459,18 @@ calls back into the editor after it (otherwise once Neovim is back to its
 loop).  Set up what such a function needs before calling |goda#request()|,
 not after it returns.
 
+A plugin may keep the `sdk.Host` and use it after the handler that got it
+returns, from any goroutine, for as long as the editor is there: to tell the
+editor what it does in the background (a progress, results as they come, a
+clock), instead of a timer of the editor asking for them.  Such a call is
+no different from one made in a handler: it runs in the order it was sent
+(as above, in Neovim a `Notify` once the editor is back to its loop), and
+once the editor is gone it returns an error.  The function it calls may run
+while the editor waits for a |goda#request()| of the plugin (Vim): it should
+check that what it works on is still there (a buffer, a window).  A
+goroutine that outlives its handler uses a context of its own, not that of
+the handler, and stops in `Close` (`sdk.Closer`, below).
+
 `sdk.Host` does not get more methods: that would break every implementation
 outside goda.vim, such as the fakes in tests.  A capability added later is a
 separate interface that the Host may implement, found with a type

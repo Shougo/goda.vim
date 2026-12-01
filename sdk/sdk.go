@@ -42,6 +42,17 @@ type Meta struct {
 // The editor runs what a plugin sends in the order it was sent, whichever of
 // these methods sent it.
 //
+// A plugin may keep the Host and use it after the handler that got it
+// returns, from any goroutine, for as long as the editor is there: to tell
+// the editor what it does in the background (a progress, results as they
+// come, a clock). Such a call is no different from one made in a handler:
+// it runs in the order it was sent, and once the editor is gone it returns
+// an error. The function it calls may run while the editor waits for a
+// request of the plugin (Vim) or once the editor is back to its loop
+// (Neovim): it should check that what it works on is still there. A
+// goroutine that outlives its handler stops in Close (Closer), and uses a
+// context of its own, not that of the handler.
+//
 // This interface does not grow: a method added to it would break every
 // implementation outside this module (the fakes in tests, for instance). A
 // capability added later is a separate interface that a Host may implement,

@@ -96,6 +96,12 @@ call s:rec('notify_sequence', {-> goda#request('test', 'recorded')})
 call s:rec('notify', {-> goda#notify('test', 'echo', 1)})
 call s:rec('after_notify', {-> goda#request('test', 'echo', 'after notify')})
 
+" Notified by goroutines after the request was answered.
+call s:rec('later', {-> goda#request('test', 'later')})
+call s:add("later_at_once\t" . json_encode(get(g:, 'goda_later', [])))
+sleep 600m
+call s:add("later_notified\t" . json_encode(sort(get(g:, 'goda_later', []))))
+
 " Let the late answer of 'slow' arrive (2 s after it was asked) and the stderr
 " callbacks run before reading the log.
 sleep 2200m
