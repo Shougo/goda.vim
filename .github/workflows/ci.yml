@@ -1,7 +1,10 @@
 name: CI
 
 on:
+  # Pushes to main, and pull requests: a push to a branch of a pull
+  # request (dependabot's) would run it twice.
   push:
+    branches: [main]
   pull_request:
 
 permissions:
@@ -50,7 +53,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, macos-latest]
+        # macOS only for a push to main (after a merge): its runners are few,
+        # and its jobs often wait long or are never given one.
+        os: ${{ github.event_name == 'push' && fromJSON('["windows-latest", "macos-latest"]') || fromJSON('["windows-latest"]') }}
     defaults:
       run:
         shell: bash
