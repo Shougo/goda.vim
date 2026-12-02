@@ -3,6 +3,7 @@ package msgpack
 import (
 	"bytes"
 	"math"
+	"slices"
 	"testing"
 )
 
@@ -56,11 +57,7 @@ func hasExt(v any) bool {
 	case Ext:
 		return true
 	case []any:
-		for _, e := range x {
-			if hasExt(e) {
-				return true
-			}
-		}
+		return slices.ContainsFunc(x, hasExt)
 	case map[string]any:
 		for _, e := range x {
 			if hasExt(e) {

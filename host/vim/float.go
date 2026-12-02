@@ -3,6 +3,7 @@ package vim
 import (
 	"bytes"
 	"encoding/json"
+	"slices"
 )
 
 // Vim reads a JSON number without a fraction or an exponent ("1") as a
@@ -63,11 +64,7 @@ func hasFloat(v any) bool {
 	case float64, float32:
 		return true
 	case []any:
-		for _, e := range x {
-			if hasFloat(e) {
-				return true
-			}
-		}
+		return slices.ContainsFunc(x, hasFloat)
 	case map[string]any:
 		for _, e := range x {
 			if hasFloat(e) {

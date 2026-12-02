@@ -111,7 +111,7 @@ func TestBuild(t *testing.T) {
 				t.Fatalf("no results: %v\n%s", err, msgs)
 			}
 			got := map[string]string{}
-			for _, line := range strings.Split(strings.TrimRight(string(b), "\n"), "\n") {
+			for line := range strings.SplitSeq(strings.TrimRight(string(b), "\n"), "\n") {
 				k, v, _ := strings.Cut(line, "\t")
 				got[k] = v
 			}

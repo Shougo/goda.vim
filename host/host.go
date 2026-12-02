@@ -15,6 +15,7 @@ import (
 	"os/signal"
 	"regexp"
 	"runtime/debug"
+	"slices"
 	"sort"
 	"strings"
 	"syscall"
@@ -97,14 +98,14 @@ func Serve(transport string, plugins ...sdk.Plugin) error {
 func closePlugins(plugins []sdk.Plugin, timeout time.Duration) {
 	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
-	for i := len(plugins) - 1; i >= 0; i-- {
-		c, ok := plugins[i].(sdk.Closer)
+	for _, plugin := range slices.Backward(plugins) {
+		c, ok := plugin.(sdk.Closer)
 		if !ok {
 			continue
 		}
 		_, err := sdk.Guard(ctx, func() (struct{}, error) { return struct{}{}, c.Close(ctx) })
 		if err != nil {
-			fmt.Fprintf(os.Stderr, "goda: plugin %s: close: %v\n", plugins[i].Name(), err)
+			fmt.Fprintf(os.Stderr, "goda: plugin %s: close: %v\n", plugin.Name(), err)
 		}
 	}
 }
