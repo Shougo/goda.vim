@@ -138,11 +138,19 @@ func TestBuild(t *testing.T) {
 				"outdated_rebuilt":  "0",
 				"outdated_dir":      "1",
 				"outdated_none":     "0",
-				"older_plugin":      "example.com/godalib: " + samePath(t, filepath.Join(dir, "lib")) + " (without example.com/godalib/sub)",
-				"older_hint":        "1",
-				"running":           "workspace",
-				"running_tmp":       "0",
-				"aside_removed":     "[]",
+				// The workspace.
+				"outdated_same_workspace":    "0",
+				"outdated_not_required":      "0",
+				"outdated_other_dir":         "1",
+				"outdated_no_workspace":      "1",
+				"outdated_found_later":       "1",
+				"outdated_old_stamp":         "1",
+				"outdated_rebuilt_workspace": "0",
+				"older_plugin":               "example.com/godalib: " + samePath(t, filepath.Join(dir, "lib")) + " (without example.com/godalib/sub)",
+				"older_hint":                 "1",
+				"running":                    "workspace",
+				"running_tmp":                "0",
+				"aside_removed":              "[]",
 			}
 			// The directory is as the editor says it: the long names (Vim) or
 			// the short ones (Neovim) on MS-Windows, with "\" only.

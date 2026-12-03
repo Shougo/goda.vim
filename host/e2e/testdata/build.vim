@@ -60,8 +60,8 @@ call s:found('found_pack')
 let &packpath = $GODA_BUILD_DIR . '/none'
 execute 'set runtimepath+=' . fnameescape($GODA_BUILD_DIR . '/plugged/plugin')
 call s:found('found_lazy')
-let &runtimepath = s:rtp
-" A module in a git repository: its refs, not its files.
+" A module in a git repository: its refs, not its files ('runtimepath' as
+" it was built with: the workspace found counts too).
 call s:put('stamp_git', len(json_decode(join(readfile(s:bin . '.stamp'), '')).git))
 sleep 1100m
 let s:lazy = $GODA_BUILD_DIR . '/plugged/godalib'
@@ -69,6 +69,7 @@ call writefile(readfile(s:lazy . '/lib.go'), s:lazy . '/lib.go')
 call s:put('outdated_git_file', goda#outdated(s:bin))
 call writefile(readfile(s:lazy . '/.git/refs/heads/main'), s:lazy . '/.git/refs/heads/main')
 call s:put('outdated_git', goda#outdated(s:bin))
+let &runtimepath = s:rtp
 
 " The workspace: the module the configuration requires is used; the other
 " one (whose go.mod cannot be resolved) is not.
@@ -105,6 +106,29 @@ call s:put('outdated_dir', goda#outdated(s:bin))
 call goda#build(s:opts)
 " Not known: no stamp.
 call s:put('outdated_none', goda#outdated($GODA_BUILD_DIR . '/none'))
+
+" The workspace counts too: the modules of it the configuration requires.
+let s:ws = g:goda#workspace
+call s:put('outdated_same_workspace', goda#outdated(s:bin))
+let g:goda#workspace = [$GODA_BUILD_DIR . '/lib']
+call s:put('outdated_not_required', goda#outdated(s:bin))
+let g:goda#workspace = [$GODA_BUILD_DIR . '/lib2', $GODA_BUILD_DIR . '/lib']
+call s:put('outdated_other_dir', goda#outdated(s:bin))
+let g:goda#workspace = []
+call s:put('outdated_no_workspace', goda#outdated(s:bin))
+let g:goda#workspace = s:ws
+" Built without the workspace, which is found later (the plugins installed
+" after a first build, on a new machine); or a stamp of an older goda.vim.
+let s:stamp = json_decode(join(readfile(s:bin . '.stamp'), ''))
+let s:stamp.uses = []
+call writefile([json_encode(s:stamp)], s:bin . '.stamp')
+call s:put('outdated_found_later', goda#outdated(s:bin))
+call remove(s:stamp, 'dir')
+call remove(s:stamp, 'uses')
+call writefile([json_encode(s:stamp)], s:bin . '.stamp')
+call s:put('outdated_old_stamp', goda#outdated(s:bin))
+call goda#build(s:opts)
+call s:put('outdated_rebuilt_workspace', goda#outdated(s:bin))
 
 " A configuration that needs a package the plugin installed does not have:
 " the build failure says which module comes from where, and why.

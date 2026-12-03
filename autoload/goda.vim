@@ -378,7 +378,10 @@ endfunction
 " Are the sources of BIN newer than it, or than its last failed build
 " (s:auto_build_stale())?
 function! s:stale(bin) abort
-  return s:newer(a:bin, max([getftime(a:bin), getftime(a:bin . '.failed')]))
+  let failed = getftime(a:bin . '.failed')
+  " After a failed build, only sources changed since: the workspace (and
+  " an older stamp) were tried with it.
+  return s:newer(a:bin, max([getftime(a:bin), failed]), failed <= getftime(a:bin))
 endfunction
 
 " ---------------------------------------------------------------------------
@@ -712,7 +715,7 @@ function! goda#build(opts) abort
     call delete(tmp)
     throw label . ': cannot replace ' . bin
   endif
-  call s:write_stamp(dir, bin, work)
+  call s:write_stamp(dir, bin, work, uses)
   echomsg label . ': built ' . bin
 endfunction
 
@@ -725,7 +728,11 @@ function! goda#outdated(bin) abort
 endfunction
 
 " Write the stamp of BIN, built from the module DIR with the go.work WORK
-" ('' for none): what goda#outdated() compares it with, as make does.
+" ('' for none) of the modules USES (s:work_uses()): what goda#outdated()
+" compares it with, as make does.
+"   dir	DIR, and uses USES: the workspace counts too, and one found
+"	only later (the plugins installed after a first build, on a new
+"	machine) builds it again
 "   git	the directories of the modules in a git repository: their
 "	HEAD, its branch and the packed refs (a pull or a checkout
 "	changes one)
@@ -736,7 +743,7 @@ endfunction
 "	go.sum
 " The modules of the module cache, of a version, do not change. Without
 " the stamp (go list failed), BIN is never outdated.
-function! s:write_stamp(dir, bin, work) abort
+function! s:write_stamp(dir, bin, work, uses) abort
   let stamp = a:bin . '.stamp'
   call delete(stamp)
   let [out, failed] = s:go(a:dir,
@@ -777,11 +784,13 @@ function! s:write_stamp(dir, bin, work) abort
     endif
     let modules[m.Dir] = 1
   endfor
-  call writefile([json_encode(#{git: git, files: files})], stamp)
+  call writefile([json_encode(#{dir: s:full_dir(a:dir), uses: a:uses,
+        \ git: git, files: files})], stamp)
 endfunction
 
-" Is a source of BIN (its stamp) newer than the time SINCE, or gone?
-function! s:newer(bin, since) abort
+" Is a source of BIN (its stamp) newer than the time SINCE, or gone? Or,
+" unless the optional argument is 0, is the workspace another one?
+function! s:newer(bin, since, ...) abort
   let stamp = a:bin . '.stamp'
   if !filereadable(stamp)
     return 0
@@ -791,6 +800,11 @@ function! s:newer(bin, since) abort
   catch
     return 0
   endtry
+  " The workspace another one, or not known (a stamp of an older goda.vim).
+  if get(a:, 1, 1) && (!has_key(deps, 'dir')
+        \ || s:work_uses(deps.dir)[0] !=# get(deps, 'uses', []))
+    return 1
+  endif
   for dir in get(deps, 'git', [])
     let head = dir . '/.git/HEAD'
     if !filereadable(head)
@@ -970,12 +984,10 @@ function! s:split_option(value) abort
   return split(a:value, '\\\@<!,')->map({_, v -> substitute(v, '\\,', ',', 'g')})
 endfunction
 
-" Write the go.work FILE of the module DIR and the modules of the
-" workspace (s:workspace()) it requires, and give its path ('' when it requires none)
-" and the modules used, [module, directory] each.
-function! s:write_go_work(dir, file) abort
-  call delete(a:file)
-  call delete(a:file . '.sum')
+" The modules of the workspace (s:workspace()) the module DIR requires,
+" [module, directory] each, and the go version of a go.work of them: the
+" newest of theirs and of DIR.
+function! s:work_uses(dir) abort
   let requires = s:go_requires(a:dir)
   let go = s:go_mod(a:dir)[1]
   let uses = []
@@ -992,6 +1004,16 @@ function! s:write_go_work(dir, file) abort
       let go = module_go
     endif
   endfor
+  return [uses, go]
+endfunction
+
+" Write the go.work FILE of the module DIR and the modules of the
+" workspace it requires (s:work_uses()), and give its path ('' when it
+" requires none) and the modules used, [module, directory] each.
+function! s:write_go_work(dir, file) abort
+  call delete(a:file)
+  call delete(a:file . '.sum')
+  let [uses, go] = s:work_uses(a:dir)
   if empty(uses)
     return ['', []]
   endif

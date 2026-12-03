@@ -244,8 +244,13 @@ goda#outdated({bin})
 		  and go.sum.
 		- Not the modules of the module cache (of a version): they
 		  do not change.
-		0 when they are not, or when it is not known: {bin} was not
-		built by |goda#build()| (or by an older goda.vim).
+		- The modules of |g:goda#workspace| that {dir} requires,
+		  and their directories: another one, or one more (the
+		  plugins installed after a first build, on a new machine),
+		  builds it again.
+		1 too when {bin} was built by an older goda.vim (its stamp
+		does not say the workspace).  0 when they are not, or when
+		it is not known: {bin} was not built by |goda#build()|.
 		The times are in seconds: a change within the second of the
 		build is not seen.
 
