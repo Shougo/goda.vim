@@ -117,6 +117,8 @@ func TestBuild(t *testing.T) {
 			}
 			want := map[string]string{
 				"no_workspace":      "failed",
+				"log_failed":        "1",
+				"log_built":         "1",
 				"no_workspace_bin":  "0",
 				"no_workspace_hint": "0",
 				"user_go_work":      "failed",

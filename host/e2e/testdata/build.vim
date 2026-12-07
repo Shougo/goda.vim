@@ -11,6 +11,7 @@ endfunction
 let s:bin = $GODA_BUILD_DIR . '/bin/cfg' . (has('win32') ? '.exe' : '')
 let s:opts = #{name: 'cfg', dir: $GODA_BUILD_DIR . '/cfg', bin: s:bin}
 let $GOWORK = 'kept'
+let g:goda#build_log = $GODA_BUILD_DIR . '/log/build.log'
 
 " Without the workspace ([]: the versions of go.mod): example.com/godalib
 " cannot be downloaded.
@@ -177,5 +178,9 @@ catch
 endtry
 call s:put('aside_removed', readdir($GODA_BUILD_DIR . '/bin', {n -> n =~# '\.old'}))
 
+" The builds, in the log: the ones that failed and the ones built.
+let s:log = readfile(g:goda#build_log)
+call s:put('log_failed', len(filter(copy(s:log), {_, l -> l =~# '^\d\{4}-\d\d-\d\d \d\d:\d\d:\d\d goda-cfg: go build failed:'})) > 0)
+call s:put('log_built', len(filter(copy(s:log), {_, l -> l =~# '^\d\{4}-\d\d-\d\d \d\d:\d\d:\d\d goda-cfg: built .* (with .*lib)$'})) > 0)
 call writefile(s:out, $GODA_OUT)
 qall!

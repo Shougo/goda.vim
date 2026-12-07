@@ -323,6 +323,18 @@ g:goda#auto_build
 		sources is started as it is.
 		Default: 1
 
+                                                          *g:goda#build_log*
+g:goda#build_log
+		A file each |goda#build()| appends a line to, with the time:
+		the binary built and the directories of |g:goda#workspace|
+		it was built with, or the error of the build that failed.
+		The builds of the plugins started in the background
+		(|g:goda#auto_build|) and those of a plugin manager's hooks
+		are there, when their messages are gone.  "~" is expanded.
+		Default: "" (none)
+>vim
+		let g:goda#build_log = '~/.cache/goda/build.log'
+<
                                                       *g:goda#request_timeout*
 g:goda#request_timeout
 		Time in milliseconds a blocking |goda#request()| may take.

@@ -679,6 +679,29 @@ endfunction
 " from the versions its go.mod says: the Go side is that of the Vim script
 " installed.
 function! goda#build(opts) abort
+  try
+    call s:build(a:opts)
+  catch
+    call s:build_log(v:exception)
+    " A Vim error cannot be thrown again as it is.
+    throw v:exception =~# '^Vim' ? 'goda: ' . v:exception : v:exception
+  endtry
+endfunction
+
+" Append MSG to g:goda#build_log, with the time, when it is set.
+function! s:build_log(msg) abort
+  let file = get(g:, 'goda#build_log', '')
+  if file ==# ''
+    return
+  endif
+  let file = expand(file, 1)
+  silent! call mkdir(fnamemodify(file, ':h'), 'p')
+  let lines = split(a:msg, "\n", 1)
+  let lines[0] = strftime('%Y-%m-%d %H:%M:%S') . ' ' . lines[0]
+  silent! call writefile(lines, file, 'a')
+endfunction
+
+function! s:build(opts) abort
   let name = a:opts.name
   let label = 'goda-' . name
   let dir = a:opts.dir
@@ -717,6 +740,8 @@ function! goda#build(opts) abort
   endif
   call s:write_stamp(dir, bin, work, uses)
   echomsg label . ': built ' . bin
+  call s:build_log(label . ': built ' . bin
+        \ . (empty(uses) ? '' : ' (with ' . join(map(copy(uses), 'v:val[1]'), ', ') . ')'))
 endfunction
 
 " Are the sources goda#build() built BIN from newer than it, or gone? 0
