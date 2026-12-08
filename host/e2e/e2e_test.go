@@ -134,7 +134,7 @@ func run(t *testing.T, ed editor, root, script string, f fixtures) {
 	log := filepath.Join(dir, "messages.txt")
 	cmd := exec.CommandContext(ctx, ed.bin, ed.args(script, log)...)
 	cmd.Dir = dir
-	cmd.Env = append(os.Environ(), "GODA_CLOSE_FILE="+closeFile, "GODA_BIN="+f.bin, "GODA_RTP="+root, "GODA_OUT="+out,
+	cmd.Env = append(environ(), "GODA_CLOSE_FILE="+closeFile, "GODA_BIN="+f.bin, "GODA_RTP="+root, "GODA_OUT="+out,
 		"GODA_BIN2="+f.bin2, "GODA_BIN_COPY="+f.binCopy, "GODA_BIN_OLD="+f.binOld,
 		"GODA_BIN_SILENT="+f.binSilent, "GODA_BIN_EXITS="+f.binExits)
 	if b, err := cmd.CombinedOutput(); err != nil {
@@ -370,4 +370,21 @@ func compact(v string) string {
 		return b.String()
 	}
 	return v
+}
+
+// environ is that of the test without the variables of a Vim or a Neovim
+// it may run in (a terminal of it, goda-term-ui-shell.vim): their runtime
+// ($VIMRUNTIME of Neovim for Vim, say) would be that of the editor of the
+// test, without its syntax and highlights.
+func environ() []string {
+	var env []string
+	for _, e := range os.Environ() {
+		name, _, _ := strings.Cut(e, "=")
+		switch name {
+		case "VIM", "VIMRUNTIME", "MYVIMRC", "VIMINIT", "NVIM", "NVIM_LISTEN_ADDRESS":
+			continue
+		}
+		env = append(env, e)
+	}
+	return env
 }

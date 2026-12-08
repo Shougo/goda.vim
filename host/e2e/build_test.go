@@ -99,7 +99,7 @@ func TestBuild(t *testing.T) {
 			defer cancel()
 			cmd := exec.CommandContext(ctx, ed.bin, ed.args(script, log)...)
 			cmd.Dir = dir
-			cmd.Env = append(os.Environ(), "GODA_RTP="+root, "GODA_OUT="+out, "GODA_BUILD_DIR="+dir,
+			cmd.Env = append(environ(), "GODA_RTP="+root, "GODA_OUT="+out, "GODA_BUILD_DIR="+dir,
 				"GOPROXY="+fileURL(filepath.Join(dir, "proxy")), "GOSUMDB=off", "GOFLAGS=", "GOTOOLCHAIN=local")
 			if b, err := cmd.CombinedOutput(); err != nil {
 				msgs, _ := os.ReadFile(log)
