@@ -328,4 +328,44 @@ call goda#stop()
 call s:rec('configured_opts', {-> goda#configured#new('test', 1)})
 unlet g:goda_test#binary g:goda_test#config_dir
 
+" Vim hides the cursor when the command line is redrawn and shows it again
+" only after a callback or a timer, not after what a channel runs: the
+" cursor must still be shown once the plugin redrew Vim on the command line
+" (pum.vim does, opening its popup there). In a terminal of this Vim, which
+" tells whether the cursor of the Vim in it is visible.
+let s:cursor_vim = expand('<sfile>:p:h') . '/cursor.vim'
+function! s:cursor(by) abort
+  let $GODA_CURSOR_BY = a:by
+  let $GODA_CURSOR_DONE = tempname()
+  let buf = term_start([v:progpath, '-u', 'NONE', '-i', 'NONE', '-N',
+        \ '-S', s:cursor_vim],
+        \ #{term_rows: 10, term_cols: 40})
+  try
+    call term_wait(buf, 200)
+    call term_sendkeys(buf, ':x')
+    for _ in range(100)
+      if filereadable($GODA_CURSOR_DONE)
+        break
+      endif
+      call term_wait(buf, 50)
+    endfor
+    call term_wait(buf, 200)
+    return [filereadable($GODA_CURSOR_DONE), term_getcursor(buf)[2].visible]
+  finally
+    call term_sendkeys(buf, "\<C-c>:qa!\<CR>")
+    call term_wait(buf, 200)
+    if term_getstatus(buf) =~# 'running'
+      call job_stop(term_getjob(buf), 'kill')
+    endif
+  endtry
+endfunction
+" Not on MS-Windows, where a terminal of Vim is slower to start (not tried).
+if !has('nvim') && !has('win32') && has('terminal')
+  call s:rec('cursor_call', {-> s:cursor('call')})
+  call s:rec('cursor_notify', {-> s:cursor('notify')})
+else
+  call s:add("cursor_call\t[1,1]")
+  call s:add("cursor_notify\t[1,1]")
+endif
+
 qa!

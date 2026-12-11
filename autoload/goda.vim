@@ -1116,7 +1116,27 @@ function! goda#_call(fn, args) abort
     return [0, call(a:fn, a:args)]
   catch
     return [1, v:exception]
+  finally
+    call s:show_cursor()
   endtry
+endfunction
+
+" Vim does not redraw after it ran what a channel sent, as it does after a
+" callback or a timer. Redrawing the command line (:redraw in a function,
+" as pum.vim opening its popup there) hides the cursor, and the cursor stays
+" hidden until the next key when Vim was waiting for one. A timer that
+" fires redraws the command line and shows the cursor again, so one that
+" does nothing is started.
+let s:cursor_timer = get(s:, 'cursor_timer', -1)
+
+function! s:show_cursor() abort
+  if s:cursor_timer < 0 && mode() ==# 'c'
+    let s:cursor_timer = timer_start(0, {-> s:cursor_timer_fired()})
+  endif
+endfunction
+
+function! s:cursor_timer_fired() abort
+  let s:cursor_timer = -1
 endfunction
 
 " sdk.Host.Notify: nobody waits for the result, so an error is kept for
@@ -1142,6 +1162,7 @@ function! goda#_notify(fn, args) abort
     return
   endif
   call s:run_notify(a:fn, a:args)
+  call s:show_cursor()
 endfunction
 
 function! s:run_notify(fn, args) abort
@@ -1190,6 +1211,8 @@ function! goda#_eval(expr) abort
     return [0, eval(a:expr)]
   catch
     return [1, v:exception]
+  finally
+    call s:show_cursor()
   endtry
 endfunction
 
@@ -1199,5 +1222,7 @@ function! goda#_cmd(cmd) abort
     return [0, v:null]
   catch
     return [1, v:exception]
+  finally
+    call s:show_cursor()
   endtry
 endfunction

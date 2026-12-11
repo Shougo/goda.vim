@@ -216,6 +216,10 @@ func run(t *testing.T, ed editor, root, script string, f fixtures) {
 		"configured_no_status":      `["y"]`,
 		"configured_other_running":  "0",
 		"configured_starter":        `["z"]`,
+		// The cursor shown on the command line after the plugin redrew Vim
+		// there: [done, visible] (Vim only).
+		"cursor_call":   "[1,1]",
+		"cursor_notify": "[1,1]",
 	}
 	for name, w := range want {
 		if res[name] != w {

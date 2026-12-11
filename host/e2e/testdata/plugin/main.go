@@ -127,6 +127,25 @@ func (testPlugin) Handlers() map[string]sdk.Handler {
 			return "now", nil
 		},
 
+		// redraw redraws Vim, by Call or by Notify (p[0]), while Vim shows
+		// the command line (testdata/cursor.vim), then writes
+		// $GODA_CURSOR_DONE.
+		"redraw": func(ctx context.Context, h sdk.Host, p []any) (any, error) {
+			// Once Vim waits for a key: what a channel runs before that
+			// is followed by the wait, which shows the cursor.
+			time.Sleep(100 * time.Millisecond)
+			var err error
+			if p[0] == "notify" {
+				err = h.Notify(ctx, "GodaTestRedraw")
+			} else {
+				_, err = h.Call(ctx, "GodaTestRedraw")
+			}
+			if err != nil {
+				return nil, err
+			}
+			return h.Call(ctx, "writefile", []string{"done"}, os.Getenv("GODA_CURSOR_DONE"))
+		},
+
 		// stdout carries the protocol and must stay clean.
 		"shout": func(context.Context, sdk.Host, []any) (any, error) {
 			fmt.Println("this goes to stdout")
