@@ -1,6 +1,7 @@
 package nvim
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -162,8 +163,23 @@ func (c *rpc) serve(ctx context.Context) error {
 	}
 }
 
+// rawMethod is a request of the Vim script side in msgpack bytes, and its
+// answer too: params [msgpackdump([[method, params]], 'B')], result the
+// msgpack of the result. vim.rpcrequest() of Neovim 0.13, the one that can
+// time out, passes values through Lua, where a whole float (1.0) becomes an
+// integer; bytes pass as they are, and msgpackparse() gives back the values
+// of msgpack (autoload/goda.vim). The handshake says that the binary serves
+// it ("raw": true).
+const rawMethod = "goda.raw"
+
 func (c *rpc) serveRequest(ctx context.Context, id int64, method string, params []any) {
-	res, err := c.dispatch(ctx, method, params)
+	var res any
+	var err error
+	if method == rawMethod {
+		res, err = c.dispatchRaw(ctx, params)
+	} else {
+		res, err = c.dispatch(ctx, method, params)
+	}
 	if err == nil {
 		err = c.send([]any{int64(kindResponse), id, nil, res})
 		if err == nil {
@@ -195,6 +211,46 @@ func (c *rpc) dispatch(ctx context.Context, method string, params []any) (res an
 		}
 	}()
 	return fn(ctx, params)
+}
+
+// dispatchRaw serves a rawMethod request: the result is its msgpack.
+func (c *rpc) dispatchRaw(ctx context.Context, params []any) (any, error) {
+	var b []byte
+	if len(params) == 1 {
+		switch p := params[0].(type) {
+		case string:
+			b = []byte(p)
+		case []byte:
+			b = p
+		}
+	}
+	v, err := msgpack.NewDecoder(bytes.NewReader(b)).Decode()
+	req, _ := v.([]any)
+	if err != nil || len(req) != 2 {
+		return nil, fmt.Errorf("%s: the params are not the msgpack of [method, params]", rawMethod)
+	}
+	method, ok := req[0].(string)
+	args, ok2 := req[1].([]any)
+	if !ok || !ok2 {
+		return nil, fmt.Errorf("%s: the params are not the msgpack of [method, params]", rawMethod)
+	}
+	res, err := c.dispatch(ctx, method, args)
+	if err != nil {
+		return nil, err
+	}
+	enc, err := msgpack.Encode(res)
+	if err != nil {
+		// A struct or a typed slice goes through its JSON shape, as in
+		// serveRequest.
+		g, gerr := sdk.Generic(res)
+		if gerr != nil {
+			return nil, err
+		}
+		if enc, err = msgpack.Encode(g); err != nil {
+			return nil, err
+		}
+	}
+	return enc, nil
 }
 
 // notify sends a notification to the editor; nothing comes back.

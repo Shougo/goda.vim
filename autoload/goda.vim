@@ -257,10 +257,24 @@ function! s:rpc(inst, name, args, wait = 0) abort
       return call('rpcrequest', [a:inst.chan, a:name] + a:args)
     endif
     let timeout = get(g:, 'goda#request_timeout', 10000)
-    let [ok, r] = v:lua.require'goda'.request(a:inst.chan, timeout, a:name, a:args)
-    if ok
-      return r
-    elseif r =~# '^Request timed out'
+    " Lua would make a whole float (1.0) an integer: goda.raw carries the
+    " request and its result in msgpack bytes, when the binary serves it
+    " (host/nvim/rpc.go).
+    if get(a:inst, 'raw', v:false)
+      let [ok, r] = v:lua.require'goda'.request(a:inst.chan, timeout,
+            \ 'goda.raw', [msgpackdump([[a:name, a:args]], 'B')])
+      if ok
+        " Lua gives the bytes as a Blob when they have a NUL, else as a
+        " String: then msgpackparse() takes its lines.
+        return msgpackparse(type(r) == v:t_blob ? r : split(r, "\n", 1))[0]
+      endif
+    else
+      let [ok, r] = v:lua.require'goda'.request(a:inst.chan, timeout, a:name, a:args)
+      if ok
+        return r
+      endif
+    endif
+    if r =~# '^Request timed out'
       throw 'goda: no answer to ' . a:name . ' within ' . timeout
             \ . ' ms (g:goda#request_timeout)'
     endif
@@ -520,6 +534,8 @@ function! goda#start(bin) abort
 
   let inst.plugins = plugins
   let inst.version = get(hello, 'version', '')
+  " Neovim: the binary serves goda.raw (see s:rpc()).
+  let inst.raw = get(hello, 'raw', v:false) is v:true
   let s:instances[bin] = inst
   for name in plugins
     let s:routes[name] = inst

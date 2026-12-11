@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"reflect"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -330,5 +331,76 @@ func TestResponseOfCanceledRequest(t *testing.T) {
 	want := []string{"response for unknown request 9999"}
 	if !reflect.DeepEqual(logs, want) {
 		t.Fatalf("logs = %q, want %q", logs, want)
+	}
+}
+
+// goda.raw: the request in msgpack bytes, sent as a str (what Lua sends) or
+// a bin, and the result in msgpack bytes, so that a whole float stays a
+// float.
+func TestRaw(t *testing.T) {
+	ed := startPlugin(t, testTable())
+	raw := func(method string, params []any) string {
+		b, err := msgpack.Encode([]any{method, params})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(b)
+	}
+	// (The decoder gives a bin as a string.)
+	decode := func(res any) any {
+		s, ok := res.(string)
+		if !ok {
+			t.Fatalf("result %#v is not bytes", res)
+		}
+		v, err := msgpack.NewDecoder(strings.NewReader(s)).Decode()
+		if err != nil {
+			t.Fatal(err)
+		}
+		return v
+	}
+
+	params := []any{1.0, []any{-3.0}, map[string]any{}, []any{}}
+	ed.send([]any{0, 1, "goda.raw", []any{raw("t.echo", params)}})
+	if e, res := response(t, ed.recv(), 1); e != nil || !reflect.DeepEqual(decode(res), params) {
+		t.Fatalf("str: result %#v, error %v", res, e)
+	}
+	ed.send([]any{0, 2, "goda.raw", []any{[]byte(raw("t.echo", params))}})
+	if e, res := response(t, ed.recv(), 2); e != nil || !reflect.DeepEqual(decode(res), params) {
+		t.Fatalf("bin: result %#v, error %v", res, e)
+	}
+
+	// A typed result goes through its JSON shape.
+	ed.send([]any{0, 3, "goda.raw", []any{raw("t.typed", []any{})}})
+	want := []any{map[string]any{"p": map[string]any{"event": "BufEnter", "filetypes": []any{"go"}}}}
+	if e, res := response(t, ed.recv(), 3); e != nil || !reflect.DeepEqual(decode(res), want) {
+		t.Fatalf("typed: result %#v, error %v", res, e)
+	}
+
+	// Errors are errors of the response, as without goda.raw.
+	for id, p := range map[int64][]any{
+		4: {raw("t.fail", []any{})},
+		5: {raw("nope", []any{})},
+		6: {"not msgpack \xc1"},
+		7: {raw("t.echo", nil)[:3]},
+		8: {},
+	} {
+		ed.send([]any{0, id, "goda.raw", p})
+		if e, _ := response(t, ed.recv(), id); e == nil {
+			t.Errorf("request %d (%q) must produce an error response", id, p)
+		}
+	}
+}
+
+// The handshake tells goda.vim that the binary serves goda.raw.
+func TestHelloRaw(t *testing.T) {
+	table := testTable()
+	table["goda.hello"] = func(context.Context, sdk.Host, []any) (any, error) {
+		return map[string]any{"protocol": int64(1)}, nil
+	}
+	ed := startPlugin(t, table)
+	ed.send([]any{0, 1, "goda.hello", []any{}})
+	e, res := response(t, ed.recv(), 1)
+	if want := map[string]any{"protocol": int64(1), "raw": true}; e != nil || !reflect.DeepEqual(res, want) {
+		t.Fatalf("hello = %#v, error %v", res, e)
 	}
 }

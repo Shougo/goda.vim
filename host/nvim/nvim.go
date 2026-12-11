@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"io"
 	"log"
+	"maps"
 	"math"
 	"os"
 	"unicode/utf8"
@@ -70,10 +71,26 @@ func ServeIO(ctx context.Context, r io.Reader, w io.Writer, table map[string]sdk
 	host := &Host{c: c}
 	for name, fn := range table {
 		c.handle(name, func(ctx context.Context, params []any) (any, error) {
-			return fn(ctx, host, params)
+			res, err := fn(ctx, host, params)
+			if name == "goda.hello" {
+				res = withRaw(res)
+			}
+			return res, err
 		})
 	}
 	return c.serve(ctx)
+}
+
+// withRaw adds "raw": true to the answer of the handshake: this transport
+// serves rawMethod. An older goda.vim ignores it.
+func withRaw(hello any) any {
+	m, ok := hello.(map[string]any)
+	if !ok {
+		return hello
+	}
+	out := maps.Clone(m)
+	out["raw"] = true
+	return out
 }
 
 // normalize gives args as generic values for the msgpack codec. Generic

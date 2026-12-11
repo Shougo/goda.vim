@@ -428,7 +428,8 @@ into an any) is not copied, so its integers stay int64.
 A float64 of a result reaches both editors as a |Float|, 1.0 too.  In a
 struct (through `sdk.Generic`) it goes through JSON, which writes 1.0 as 1:
 it reaches the editor as a |Number|.  Return a float64 in a generic value to
-keep it a Float.
+keep it a Float.  In Neovim 0.13 and later, a binary built with a goda.vim
+older than this one gives a whole float as a |Number| too: build it again.
 `sdk.DecodeArgs(params, &a, &b, sdk.Optional(&c))` copies the params one by
 one: an error says which one is missing or of another type, and the
 `sdk.Optional` ones at the end may be missing (they keep their value). >go

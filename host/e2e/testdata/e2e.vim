@@ -53,6 +53,11 @@ call s:rec('other_ping', {-> goda#request('other', 'ping')})
 call s:rec('echo', {-> goda#request('test', 'echo', 1, 2.5, 'x', [v:true, v:null], {'k': ['日本語']})})
 " Whole floats stay Floats (Vim reads the JSON "1" as a Number).
 call s:rec('echo_whole_float', {-> string(goda#request('test', 'echo', 1.0, [-3.0], {'f': 0.0}))})
+" An empty dict stays a dict, an empty list a list.
+call s:rec('echo_empty', {-> string(goda#request('test', 'echo', {}, [], {'d': {}}))})
+" A newline in a String (Neovim reads the bytes as lines when there is no
+" NUL in them).
+call s:rec('echo_newline', {-> goda#request('test', 'echo', "a\nb", 'c')})
 call s:rec('meta', {-> goda#request('test', 'meta')})
 
 " The plugin calls back into this Vim while Vim waits for the answer.

@@ -65,6 +65,17 @@ jobs:
       - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
+      # The Windows image 20261207.335 has no unzip, which action-setup-vim
+      # runs (actions/runner-images#15504): a shim with the tar of Windows.
+      - name: Provide unzip
+        if: runner.os == 'Windows'
+        run: |
+          command -v unzip && exit 0
+          d="$RUNNER_TEMP/unzip-shim"
+          mkdir -p "$d"
+          printf '%s\r\n' '@echo off' 'if "%~1"=="-q" shift' \
+            '"%SystemRoot%\System32\tar.exe" -xf "%~1"' > "$d/unzip.cmd"
+          cygpath -w "$d" >> "$GITHUB_PATH"
       - name: Install Vim
         id: vim
         uses: rhysd/action-setup-vim@v1.6.1
