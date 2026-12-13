@@ -63,7 +63,7 @@ function, so it costs nothing at startup.  With goda-pm.vim, do not make it
 lazy: goda-pm.vim uses it to make its state and to install the plugins.
 
 A plugin binary is built by the user or by the plugin that ships it (see
-|goda_cmp#build()|), and started with |goda#start()|, or by the first
+|goda#rebuild()|), and started with |goda#start()|, or by the first
 request once |goda#register()| said how.
 
 ==============================================================================
@@ -135,6 +135,11 @@ goda#register({plugin}, {starter} [, {opts}])
 				one the user gives.  Not with
 				|g:goda#auto_build| 0.
 		  bin		The binary "build" builds.
+		  rebuild	A |Funcref| that |goda#rebuild()| calls
+				instead of "build": what the plugin does
+				more (waits for what the binary runs, say),
+				or a build of the binary of the user, which
+				has no "build".
 		A plugin bumps its version when its Vim script and its
 		binary no longer work together: its users are told to
 		build again instead of meeting an unknown function.  (A
@@ -145,6 +150,26 @@ goda#register({plugin}, {starter} [, {opts}])
 			call goda#register('hello', function('s:start'),
 			      \ #{version: 1, module: 'github.com/you/hello'})
 <
+
+                                                              *goda#rebuild()*
+goda#rebuild([{plugin}])
+		Build the binary of {plugin} again, with "rebuild" of
+		|goda#register()|, or else its "build".  The binary is
+		started by the next request, also after a start that
+		failed.  Throws when the build fails, or when {plugin} has
+		neither (its binary is built by the user).
+		Without {plugin}, the binaries of all the plugins
+		registered with one, a binary once (the plugins it serves
+		share it).  When some fail, the others are built all the
+		same, and it throws their errors after them.  A plugin not
+		registered yet (its autoload script not read, as a lazy
+		plugin) is not built. >vim
+
+			" After an update of the plugins.
+			call goda#rebuild()
+<
+		It is what the errors say to call, for every plugin, with
+		|g:goda#auto_build| 0 too.
 
                                                                  *goda#stop()*
 goda#stop([{plugin}])
@@ -199,7 +224,7 @@ goda#log([{plugin}])
                                                                 *goda#build()*
 goda#build({opts})
 		Build the configuration module of a plugin into its binary,
-		as the build() of a plugin does (|goda_cmp#build()|;
+		as the build of a plugin does (|goda#rebuild()|;
 		|goda#configured#new()| calls it so): >
 		call goda#build(#{name: 'fi', dir: s:config_dir(),
 		      \ bin: s:default_bin()})
@@ -273,8 +298,9 @@ goda#configured#new({name} [, {opts}])
 					$LOCALAPPDATA/vim or ~/.cache/vim of
 					Vim), built by goda.vim when there is
 					none or it is of another version.
-		goda_foo#build()	The build of the plugin: the errors
-					say to call it.
+		The binary is built with |goda#rebuild()| ("foo"): the
+		errors say to call it.  It builds the binary of the user
+		too.
 		{opts} keys:
 		version, module	Those of |goda#register()|.
 		status		Whether the binary is asked "status" as it
@@ -298,18 +324,15 @@ goda#configured#new({name} [, {opts}])
 		build()		|goda#build()| of the configuration into the
 				binary.
 		register([{starter}])
-				|goda#register()| of the plugin: with "build"
-				and "bin" but for the binary of the user, and
-				with start() as {starter} by default.
+				|goda#register()| of the plugin: with build()
+				as "rebuild", as "build" (and "bin") but for
+				the binary of the user, and with start() as
+				{starter} by default.
 		start()		Start the binary: it must contain the plugin,
 				and its "status" (if asked) must be "".
 		A plugin calls it at the top of its autoload script: >
 		let s:goda = goda#configured#new('foo',
 		      \ #{version: 1, module: 'github.com/you/goda-foo.vim'})
-		function! goda_foo#build() abort
-		  call s:goda.build()
-		  call s:goda.register()
-		endfunction
 		call s:goda.register()
 <
 

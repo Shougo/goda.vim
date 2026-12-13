@@ -316,21 +316,39 @@ func run(t *testing.T, ed editor, root, script string, f fixtures) {
 		"auto_build_version_again": "could not be started",
 		"auto_build_off":           "not executable",
 		"auto_build_opts":          `"build" is a Funcref`,
+		"rebuild_opts":             `"rebuild" is a Funcref`,
+		"rebuild_before":           "not executable",
+		"rebuild_all_failed":       "goda-test: go build failed",
+		"rebuild_none":             `plugin "fourth" has no build`,
+		"rebuild_unknown":          `plugin "nope" has no build`,
 		// sdk.ScriptVersioner
 		"version_older":     `was built for an older plugin "test" (version 3) than its Vim script (version 4): update example.com/test in the Go module that builds the binary (go get -u example.com/test && go mod tidy) and build the binary again`,
-		"version_workspace": `was built for an older plugin "test" (version 3) than its Vim script (version 4): build the binary again (call goda_test#build())`,
+		"version_workspace": `was built for an older plugin "test" (version 3) than its Vim script (version 4): build the binary again (call goda#rebuild('test'))`,
 		"version_newer":     `was built for a newer plugin "test" (version 3) than its Vim script (version 2): update the plugin, or build the binary again`,
 		"version_none":      `was built for an older plugin "other" than its Vim script (version 1)`,
 		// goda#configured#new()
 		"configured_build":    `goda-test: no config directory: `,
-		"configured_status":   `goda-test: fix the configuration in `,
+		"configured_status":   `and run goda#rebuild('test'): bad config`,
 		"configured_other":    `does not contain the "test" plugin`,
-		"configured_missing":  `does not exist yet; build it with: call goda_test#build()`,
+		"configured_missing":  `does not exist yet; build it with: call goda#rebuild('test')`,
 		"configured_opts":     "the options are a Dictionary",
 		"configured_dir_opts": `"dir" is a directory`,
 	} {
 		if v := res[name]; !strings.HasPrefix(v, "EXC ") || !strings.Contains(v, want) {
 			t.Errorf("%s = %q, want an exception mentioning %q", name, v, want)
+		}
+	}
+	// goda#rebuild()
+	for name, want := range map[string]string{
+		"rebuild":                    "0",
+		"rebuild_after":              `["rebuilt"]`,
+		"rebuild_builds":             "1",
+		"rebuild_all":                "0",
+		"rebuild_all_rebuilt":        "other,test 0",
+		"rebuild_all_failed_rebuilt": "other,test",
+	} {
+		if v := res[name]; v != want {
+			t.Errorf("%s = %q, want %q", name, v, want)
 		}
 	}
 	if strings.HasPrefix(res["register_notify"], "EXC") {

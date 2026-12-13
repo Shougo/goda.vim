@@ -25,6 +25,7 @@ let s:notify_errors = []  " errors of functions plugins called with Notify
 let s:starters = {}   " plugin name -> binary path or Funcref (goda#register())
 let s:start_failed = {}  " plugin name -> why its start by goda#register() failed
 let s:builds = get(s:, 'builds', {})  " plugin name -> {build, bin} (goda#register())
+let s:rebuilds = get(s:, 'rebuilds', {})  " plugin name -> Funcref (goda#register())
 let s:mismatched = ''  " the binary goda#start() refused last for its versions
 let s:starting = {}  " plugin names being started (a starter that asks for its plugin)
 let s:script_versions = get(s:, 'script_versions', {})  " plugin name -> {version, module} (goda#register())
@@ -433,6 +434,15 @@ function! goda#register(plugin, starter, opts = {}) abort
   elseif has_key(s:builds, a:plugin)
     call remove(s:builds, a:plugin)
   endif
+  " How goda#rebuild() builds it, instead of "build".
+  if has_key(a:opts, 'rebuild')
+    if type(a:opts.rebuild) != v:t_func
+      throw 'goda: goda#register(): "rebuild" is a Funcref'
+    endif
+    let s:rebuilds[a:plugin] = a:opts.rebuild
+  elseif has_key(s:rebuilds, a:plugin)
+    call remove(s:rebuilds, a:plugin)
+  endif
   " The version of the Vim script of the plugin (sdk.ScriptVersioner): a
   " binary of another is refused by goda#start().
   if has_key(a:opts, 'version')
@@ -440,6 +450,58 @@ function! goda#register(plugin, starter, opts = {}) abort
           \ module: get(a:opts, 'module', '')}
   elseif has_key(s:script_versions, a:plugin)
     call remove(s:script_versions, a:plugin)
+  endif
+  if has_key(s:start_failed, a:plugin)
+    call remove(s:start_failed, a:plugin)
+  endif
+endfunction
+
+" Build the binary of PLUGIN again, as goda#register() said ("rebuild", or
+" else "build"), or of every plugin registered so without PLUGIN (a binary
+" once: the plugins it serves share it). A start that failed is tried again
+" with the next request. Throws when the build fails (after the others, for
+" every plugin), or when PLUGIN has no build.
+function! goda#rebuild(...) abort
+  if a:0
+    if !s:can_rebuild(a:1)
+      throw 'goda: goda#rebuild(): plugin "' . a:1 . '" has no build (it is not'
+            \ . ' registered with "build" or "rebuild" of goda#register(): build its binary yourself)'
+    endif
+    call s:rebuild_one(a:1)
+    return
+  endif
+  let done = {}
+  let errors = []
+  for name in sort(filter(keys(s:starters), 's:can_rebuild(v:val)'))
+    let key = has_key(s:builds, name) ? s:builds[name].bin : string(s:rebuilds[name])
+    if has_key(done, key)
+      continue
+    endif
+    let done[key] = 1
+    try
+      call s:rebuild_one(name)
+    catch
+      call add(errors, v:exception)
+    endtry
+  endfor
+  if !empty(errors)
+    throw join(errors, "\n")
+  endif
+endfunction
+
+function! s:can_rebuild(plugin) abort
+  return has_key(s:rebuilds, a:plugin) || has_key(s:builds, a:plugin)
+endfunction
+
+function! s:rebuild_one(plugin) abort
+  if has_key(s:rebuilds, a:plugin)
+    call s:rebuilds[a:plugin]()
+  else
+    call s:builds[a:plugin].build()
+  endif
+  if has_key(s:builds, a:plugin)
+    " (A failed build of newer sources is forgotten: s:auto_build_stale().)
+    call delete(s:builds[a:plugin].bin . '.failed')
   endif
   if has_key(s:start_failed, a:plugin)
     call remove(s:start_failed, a:plugin)
@@ -559,8 +621,8 @@ endfunction
 " g:goda#workspace, the build uses the plugins installed; otherwise MODULE
 " has to be updated in the Go module that builds the binary.
 function! s:rebuild(names, module) abort
-  let builds = map(filter(copy(a:names), 'exists("*goda_" . v:val . "#build")'),
-        \ '"call goda_" . v:val . "#build()"')
+  let builds = map(filter(copy(a:names), 's:can_rebuild(v:val)'),
+        \ {_, name -> 'call goda#rebuild(' . string(name) . ')'})
   let how = 'build the binary again' . (empty(builds) ? '' : ' (' . join(builds, ', ') . ')')
   if a:module ==# '' || s:in_workspace(a:module)
     return how

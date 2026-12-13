@@ -12,8 +12,8 @@
 "                          is {cache}/goda-foo/goda-foo, built by goda.vim
 "                          when there is none, its sources are newer
 "                          (goda#outdated()), or it is of another version
-"   goda_foo#build()       the function of the plugin that builds it (the
-"                          errors say to call it)
+"   goda#rebuild('foo')    builds it (the errors say to call it), the
+"                          binary of the user too
 
 " A plugin set up by NAME; OPTS are "version" and "module" (those of
 " goda#register()), "status": whether the binary is asked "status" as it
@@ -26,9 +26,10 @@
 "   binary()          the binary
 "   build()           goda#build() of the configuration into the binary
 "   register([starter])
-"                     goda#register() of the plugin: with "build" when the
-"                     binary is not the user's (g:goda_foo#binary), and
-"                     with start() as the starter by default
+"                     goda#register() of the plugin: with build() as
+"                     "rebuild", and as "build" when the binary is not
+"                     the user's (g:goda_foo#binary), and with start() as
+"                     the starter by default
 "   start()           start the binary: it must contain the plugin, and its
 "                     "status" (if asked) must be "" (an invalid
 "                     configuration builds a binary that says why instead)
@@ -101,11 +102,11 @@ function! s:build(p) abort
   call goda#build(#{name: a:p.name, dir: s:config_dir(a:p), bin: s:binary(a:p)})
 endfunction
 
-" (Again after a build: a start that failed is tried again.)
 function! s:register(p, starter = v:null) abort
   let Starter = a:starter is v:null ? a:p.start : a:starter
-  let opts = copy(a:p._version)
-  " Not for the binary of the user: the user builds it.
+  " goda#rebuild() builds the binary of the user too, as asked.
+  let opts = extend(copy(a:p._version), #{rebuild: a:p.build})
+  " Not built when it starts for the binary of the user: the user builds it.
   if !has_key(g:, s:var(a:p, 'binary'))
     call extend(opts, #{build: a:p.build, bin: s:binary(a:p)})
   endif
@@ -115,7 +116,7 @@ endfunction
 function! s:start(p) abort
   let name = a:p.name
   let label = s:label(a:p)
-  let build = 'goda_' . name . '#build()'
+  let build = 'goda#rebuild(' . string(name) . ')'
   let bin = s:binary(a:p)
   if !executable(bin)
     throw label . ': ' . bin . ' does not exist yet; build it with: call ' . build

@@ -175,17 +175,14 @@ sleep 100m
 " binary of another is refused, with how to build it again.
 call goda#register('test', $GODA_BIN, #{version: 4, module: 'example.com/test'})
 call s:rec('version_older', {-> goda#request('test', 'echo', 'x')})
-" With the plugin's build(), and its module in g:goda#workspace (built with
-" the plugins installed: no "go get").
+" With a build (goda#rebuild()), and its module in g:goda#workspace (built
+" with the plugins installed: no "go get").
 let s:workspace = tempname()
-call mkdir(s:workspace . '/autoload', 'p')
-call writefile(['function! goda_test#build() abort', 'endfunction'],
-      \ s:workspace . '/autoload/goda_test.vim')
-execute 'set runtimepath+=' . fnameescape(s:workspace)
-runtime autoload/goda_test.vim
+call mkdir(s:workspace, 'p')
 call writefile(['module example.com/test', '', 'go 1.26'], s:workspace . '/go.mod')
 let g:goda#workspace = [s:workspace]
-call goda#register('test', $GODA_BIN, #{version: 4, module: 'example.com/test'})
+call goda#register('test', $GODA_BIN, #{version: 4, module: 'example.com/test',
+      \ rebuild: {-> 0}})
 call s:rec('version_workspace', {-> goda#request('test', 'echo', 'x')})
 unlet g:goda#workspace
 call goda#register('test', $GODA_BIN, #{version: 2})
@@ -279,7 +276,50 @@ call s:add("auto_build_off_builds\t" . s:builds)
 unlet g:goda#auto_build
 set wildignore&
 call s:rec('auto_build_opts', {-> goda#register('test', $GODA_BIN, #{build: 1})})
+call s:rec('rebuild_opts', {-> goda#register('test', $GODA_BIN, #{rebuild: 1})})
 call goda#stop()
+sleep 100m
+
+" goda#rebuild(): "build" of goda#register() (here with g:goda#auto_build 0:
+" not by the start), and a start that failed is tried again.
+let g:goda#auto_build = 0
+let s:rebuild_bin = tempname() . (has('win32') ? '.exe' : '')
+function! s:build_rebuild_bin() abort
+  let s:builds += 1
+  call writefile(readblob($GODA_BIN), s:rebuild_bin)
+  call setfperm(s:rebuild_bin, 'rwxr-xr-x')
+endfunction
+call goda#register('test', s:rebuild_bin,
+      \ #{build: function('s:build_rebuild_bin'), bin: s:rebuild_bin})
+call s:rec('rebuild_before', {-> goda#request('test', 'echo', 'x')})
+let s:before = s:builds
+call s:rec('rebuild', {-> goda#rebuild('test')})
+call s:rec('rebuild_after', {-> goda#request('test', 'echo', 'rebuilt')})
+call s:add("rebuild_builds\t" . (s:builds - s:before))
+unlet g:goda#auto_build
+call goda#stop()
+sleep 100m
+" "rebuild" instead of "build"; without a plugin, every plugin registered
+" with either, a binary once; the others still built when one fails.
+let s:rebuilt = []
+call goda#register('test', s:rebuild_bin, #{build: function('s:build_rebuild_bin'),
+      \ bin: s:rebuild_bin, rebuild: {-> add(s:rebuilt, 'test')}})
+call goda#register('other', $GODA_BIN2, #{rebuild: {-> add(s:rebuilt, 'other')}})
+call goda#register('third', s:rebuild_bin,
+      \ #{build: function('s:build_rebuild_bin'), bin: s:rebuild_bin})
+call goda#register('fourth', $GODA_BIN2)
+let s:before = s:builds
+call s:rec('rebuild_all', {-> goda#rebuild()})
+call s:add("rebuild_all_rebuilt\t" . join(s:rebuilt, ",") . " " . (s:builds - s:before))
+call goda#register('third', s:rebuild_bin,
+      \ #{build: function('s:build_fail'), bin: s:rebuild_bin . '.third'})
+let s:rebuilt = []
+call s:rec('rebuild_all_failed', {-> goda#rebuild()})
+call s:add("rebuild_all_failed_rebuilt\t" . join(s:rebuilt, ","))
+call s:rec('rebuild_none', {-> goda#rebuild('fourth')})
+call s:rec('rebuild_unknown', {-> goda#rebuild('nope')})
+call goda#register('other', $GODA_BIN2)
+call goda#register('third', $GODA_BIN2)
 
 " goda#configured#new(): the plugin "test" set up as the plugins built from
 " a configuration are.
