@@ -214,6 +214,8 @@ func run(t *testing.T, ed editor, root, script string, f fixtures) {
 		"configured_dir_var":               "1",
 		"configured_binary_var":            "1",
 		"configured_prefix_config_dir":     "1",
+		"configured_rebuild":               "0",
+		"configured_rebuilt":               "1",
 		"configured_prefix_binary":         "1",
 		"configured_prefix_config_dir_var": "1",
 		"configured_start":                 `["x"]`,
@@ -345,6 +347,7 @@ func run(t *testing.T, ed editor, root, script string, f fixtures) {
 		"configured_prefix_build":   `hello-world: no config directory: `,
 		"configured_prefix_missing": `hello-world: `,
 		"configured_prefix_opts":    `"prefix" is the name of an autoload script`,
+		"configured_rebuild_opts":   `"rebuild" is a Funcref`,
 	} {
 		if v := res[name]; !strings.HasPrefix(v, "EXC ") || !strings.Contains(v, want) {
 			t.Errorf("%s = %q, want an exception mentioning %q", name, v, want)

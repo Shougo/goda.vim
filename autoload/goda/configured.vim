@@ -25,7 +25,9 @@
 " of the variables, by default "goda_" . NAME (the binary and the messages
 " are named after it: "goda-foo" for "goda_foo"; a plugin of another name
 " gives its own, such as "hello_world" for g:hello_world#binary and the
-" binary hello-world). The plugin has:
+" binary hello-world), and "rebuild": what goda#rebuild() calls instead of
+" build() (which it calls itself), for a plugin that does more around it
+" (stops what it runs, say). The plugin has:
 "
 "   config_dir()      the directory of the configuration
 "   binary()          the binary
@@ -48,6 +50,9 @@ function! goda#configured#new(name, opts = {}) abort
   if has_key(a:opts, 'dir') && (type(a:opts.dir) != v:t_string || a:opts.dir ==# '')
     throw 'goda: goda#configured#new(): "dir" is a directory'
   endif
+  if has_key(a:opts, 'rebuild') && type(a:opts.rebuild) != v:t_func
+    throw 'goda: goda#configured#new(): "rebuild" is a Funcref'
+  endif
   let prefix = get(a:opts, 'prefix', 'goda_' . a:name)
   if type(prefix) != v:t_string || prefix !~# '^\h\w*\%(#\h\w*\)*$'
     throw 'goda: goda#configured#new(): "prefix" is the name of an autoload script (foo_bar or foo#bar)'
@@ -57,6 +62,7 @@ function! goda#configured#new(name, opts = {}) abort
         \ _status: get(a:opts, 'status', v:true),
         \ _dir: get(a:opts, 'dir', ''),
         \ _prefix: prefix,
+        \ _rebuild: get(a:opts, 'rebuild', v:null),
         \ _label: substitute(prefix, '[_#]', '-', 'g')}
   " (Partials of the plugin, not dict functions: goda#register() calls
   " "build" from a Dictionary of its own.)
@@ -117,7 +123,8 @@ endfunction
 function! s:register(p, starter = v:null) abort
   let Starter = a:starter is v:null ? a:p.start : a:starter
   " goda#rebuild() builds the binary of the user too, as asked.
-  let opts = extend(copy(a:p._version), #{rebuild: a:p.build})
+  let opts = extend(copy(a:p._version),
+        \ #{rebuild: a:p._rebuild is v:null ? a:p.build : a:p._rebuild})
   " Not built when it starts for the binary of the user: the user builds it.
   if !has_key(g:, s:var(a:p, 'binary'))
     call extend(opts, #{build: a:p.build, bin: s:binary(a:p)})

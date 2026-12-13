@@ -321,6 +321,11 @@ goda#configured#new({name} [, {opts}])
 			let s:goda = goda#configured#new('foo', #{version: 1,
 			      \ dir: expand('<sfile>:p:h:h'), status: v:false})
 <
+		rebuild		A |Funcref| that |goda#rebuild()| calls
+				instead of build(): a plugin that does more
+				(stops what uses the binary, and starts it
+				again) calls build() in it.  Not when the
+				binary starts.
 		prefix		The names of the variables, instead of
 				"goda_foo": g:{prefix}#config_dir and
 				g:{prefix}#binary.  The binary, its
@@ -340,8 +345,9 @@ goda#configured#new({name} [, {opts}])
 		build()		|goda#build()| of the configuration into the
 				binary.
 		register([{starter}])
-				|goda#register()| of the plugin: with build()
-				as "rebuild", as "build" (and "bin") but for
+				|goda#register()| of the plugin: with
+				"rebuild" (build() by default), with build()
+				as "build" (and "bin") but for
 				the binary of the user, and with start() as
 				{starter} by default.
 		start()		Start the binary: it must contain the plugin,

@@ -391,6 +391,15 @@ call s:cfg_prefix.register()
 call s:rec('configured_prefix_missing', {-> goda#request('test', 'echo', 'x')})
 unlet g:hello_world#config_dir g:hello_world#binary
 call s:rec('configured_prefix_opts', {-> goda#configured#new('test', #{prefix: 'a-b'})})
+" "rebuild": goda#rebuild() calls it, not build() (which would fail: no
+" configuration).
+let s:configured_rebuilt = 0
+let s:cfg_rebuild = goda#configured#new('test', #{dir: tempname(),
+      \ rebuild: {-> execute('let s:configured_rebuilt += 1')}})
+call s:cfg_rebuild.register()
+call s:rec('configured_rebuild', {-> goda#rebuild('test')})
+call s:add("configured_rebuilt\t" . s:configured_rebuilt)
+call s:rec('configured_rebuild_opts', {-> goda#configured#new('test', #{rebuild: 1})})
 unlet g:goda_test#binary g:goda_test#config_dir
 
 " Vim hides the cursor when the command line is redrawn and shows it again
