@@ -236,6 +236,30 @@ func TestNotificationGetsNoAnswer(t *testing.T) {
 	}
 }
 
+// The error of a notification is logged with its method.
+func TestNotificationErrorLogged(t *testing.T) {
+	logged := make(chan string, 10)
+	toPluginR, toPluginW := io.Pipe()
+	done := make(chan error, 1)
+	go func() {
+		done <- ServeIO(context.Background(), toPluginR, io.Discard, testTable(),
+			func(format string, args ...any) { logged <- fmt.Sprintf(format, args...) })
+	}()
+	if _, err := io.WriteString(toPluginW, `[0, ["t.fail"]]`+"\n"); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case line := <-logged:
+		if !strings.HasPrefix(line, "notification t.fail: ") {
+			t.Errorf("logged %q, want it to start with %q", line, "notification t.fail: ")
+		}
+	case <-time.After(5 * time.Second):
+		t.Error("the error of the notification was not logged")
+	}
+	toPluginW.Close()
+	<-done
+}
+
 func TestBadRequests(t *testing.T) {
 	ed := startPlugin(t, testTable())
 	for id, line := range map[string]string{

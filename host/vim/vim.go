@@ -178,10 +178,11 @@ func (c *conn) serve(ctx context.Context) error {
 }
 
 func (c *conn) serveRequest(ctx context.Context, id int64, raw json.RawMessage) {
-	res, err := c.run(ctx, raw)
+	method, res, err := c.run(ctx, raw)
 	if id == 0 { // notification: nobody is waiting for an answer
 		if err != nil {
-			c.logf("notification: %v", err)
+			// (As host/nvim says it.)
+			c.logf("notification %s: %v", method, err)
 		}
 		return
 	}
@@ -198,26 +199,28 @@ func (c *conn) serveRequest(ctx context.Context, id int64, raw json.RawMessage) 
 	}
 }
 
-func (c *conn) run(ctx context.Context, raw json.RawMessage) (res any, err error) {
+// run runs the request raw: its method ("" when it has none) and the result.
+func (c *conn) run(ctx context.Context, raw json.RawMessage) (method string, res any, err error) {
 	payload, derr := jsonval.Decode(raw)
 	arr, ok := payload.([]any)
 	if derr != nil || !ok || len(arr) == 0 {
-		return nil, errors.New("malformed request: want [method, params...]")
+		return "", nil, errors.New("malformed request: want [method, params...]")
 	}
-	method, ok := arr[0].(string)
+	method, ok = arr[0].(string)
 	if !ok {
-		return nil, errors.New("malformed request: method must be a string")
+		return "", nil, errors.New("malformed request: method must be a string")
 	}
 	fn, ok := c.handlers[method]
 	if !ok {
-		return nil, fmt.Errorf("unknown method %q", method)
+		return method, nil, fmt.Errorf("unknown method %q", method)
 	}
 	defer func() {
 		if p := recover(); p != nil {
 			res, err = nil, fmt.Errorf("panic in %s: %v", method, p)
 		}
 	}()
-	return fn(ctx, c.host, arr[1:])
+	res, err = fn(ctx, c.host, arr[1:])
+	return method, res, err
 }
 
 func (c *conn) send(v any) error {
