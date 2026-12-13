@@ -375,6 +375,18 @@ call s:cfg.register({-> goda#start($GODA_BIN)})
 call s:rec('configured_starter', {-> goda#request('test', 'echo', 'z')})
 call goda#stop()
 call s:rec('configured_opts', {-> goda#configured#new('test', 1)})
+" "prefix": the variables, the binary and the messages of another name.
+let s:cfg_prefix = goda#configured#new('test', #{prefix: 'hello_world'})
+call s:add("configured_prefix_config_dir\t" . (s:cfg_prefix.config_dir() =~# '[/\\]hello-world$'))
+call s:add("configured_prefix_binary\t" . (s:cfg_prefix.binary() =~# '[/\\]hello-world[/\\]hello-world\%(\.exe\)\=$'))
+let g:hello_world#config_dir = tempname()
+call s:add("configured_prefix_config_dir_var\t" . (s:cfg_prefix.config_dir() ==# expand(g:hello_world#config_dir, 1)))
+call s:rec('configured_prefix_build', {-> s:cfg_prefix.build()})
+let g:hello_world#binary = tempname()
+call s:cfg_prefix.register()
+call s:rec('configured_prefix_missing', {-> goda#request('test', 'echo', 'x')})
+unlet g:hello_world#config_dir g:hello_world#binary
+call s:rec('configured_prefix_opts', {-> goda#configured#new('test', #{prefix: 'a-b'})})
 unlet g:goda_test#binary g:goda_test#config_dir
 
 " Vim hides the cursor when the command line is redrawn and shows it again

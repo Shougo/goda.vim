@@ -789,7 +789,7 @@ endfunction
 
 function! s:build(opts) abort
   let name = a:opts.name
-  let label = 'goda-' . name
+  let label = get(a:opts, 'label', 'goda-' . name)
   let dir = a:opts.dir
   let bin = a:opts.bin
   if !isdirectory(dir)

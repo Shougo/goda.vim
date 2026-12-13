@@ -5,6 +5,8 @@
 "
 " For the plugin "foo" (its autoload script goda_foo.vim):
 "
+"   (The names below are of the prefix "goda_foo"; "prefix" changes them.)
+"
 "   g:goda_foo#config_dir  the configuration, by default
 "                          {config}/goda-foo ({config}: stdpath('config')
 "                          of Neovim, ~/.vim of Vim)
@@ -19,8 +21,11 @@
 " goda#register()), "status": whether the binary is asked "status" as it
 " starts (v:true by default), and "dir": the module built when
 " g:goda_foo#config_dir is not set, instead of {config}/goda-foo (a plugin
-" with no configuration of the user builds its own directory). The plugin
-" has:
+" with no configuration of the user builds its own directory), "prefix": that
+" of the variables, by default "goda_" . NAME (the binary and the messages
+" are named after it: "goda-foo" for "goda_foo"; a plugin of another name
+" gives its own, such as "hello_world" for g:hello_world#binary and the
+" binary hello-world). The plugin has:
 "
 "   config_dir()      the directory of the configuration
 "   binary()          the binary
@@ -43,10 +48,16 @@ function! goda#configured#new(name, opts = {}) abort
   if has_key(a:opts, 'dir') && (type(a:opts.dir) != v:t_string || a:opts.dir ==# '')
     throw 'goda: goda#configured#new(): "dir" is a directory'
   endif
+  let prefix = get(a:opts, 'prefix', 'goda_' . a:name)
+  if type(prefix) != v:t_string || prefix !~# '^\h\w*\%(#\h\w*\)*$'
+    throw 'goda: goda#configured#new(): "prefix" is the name of an autoload script (foo_bar or foo#bar)'
+  endif
   let p = #{name: a:name,
         \ _version: filter(copy(a:opts), {k, v -> k ==# 'version' || k ==# 'module'}),
         \ _status: get(a:opts, 'status', v:true),
-        \ _dir: get(a:opts, 'dir', '')}
+        \ _dir: get(a:opts, 'dir', ''),
+        \ _prefix: prefix,
+        \ _label: substitute(prefix, '[_#]', '-', 'g')}
   " (Partials of the plugin, not dict functions: goda#register() calls
   " "build" from a Dictionary of its own.)
   for method in ['config_dir', 'binary', 'build', 'register', 'start']
@@ -56,11 +67,11 @@ function! goda#configured#new(name, opts = {}) abort
 endfunction
 
 function! s:var(p, name) abort
-  return 'goda_' . a:p.name . '#' . a:name
+  return a:p._prefix . '#' . a:name
 endfunction
 
 function! s:label(p) abort
-  return 'goda-' . a:p.name
+  return a:p._label
 endfunction
 
 function! s:config_dir(p) abort
@@ -99,7 +110,8 @@ function! s:binary(p) abort
 endfunction
 
 function! s:build(p) abort
-  call goda#build(#{name: a:p.name, dir: s:config_dir(a:p), bin: s:binary(a:p)})
+  call goda#build(#{name: a:p.name, label: s:label(a:p), dir: s:config_dir(a:p),
+        \ bin: s:binary(a:p)})
 endfunction
 
 function! s:register(p, starter = v:null) abort

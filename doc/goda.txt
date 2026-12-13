@@ -230,7 +230,9 @@ goda#build({opts})
 		      \ bin: s:default_bin()})
 		call goda#register('fi', function('s:start'), s:version)
 <		{opts} keys:
-		name	The plugin name.  The messages are "goda-{name}: ...".
+		name	The plugin name.
+		label	The messages are "{label}: ...".  Default:
+			"goda-{name}".
 		dir	The configuration module.
 		bin	The binary.
 		"go mod tidy" runs in {dir} first (its failure matters only
@@ -286,7 +288,8 @@ goda#configured#new({name} [, {opts}])
 		configuration of the user (a Go module), as goda-cmp.vim,
 		goda-fi.vim and the others: where the configuration and the
 		binary are, how to build the binary, and how to start it.
-		For the plugin "foo" (its autoload script goda_foo.vim):
+		For the plugin "foo" (its autoload script goda_foo.vim; see
+		"prefix" for another name):
 		g:goda_foo#config_dir	The configuration.  Default:
 					"goda-foo" in stdpath('config') of
 					Neovim, ~/.vim of Vim.
@@ -317,6 +320,19 @@ goda#configured#new({name} [, {opts}])
 				g:goda_foo#config_dir): >
 			let s:goda = goda#configured#new('foo', #{version: 1,
 			      \ dir: expand('<sfile>:p:h:h'), status: v:false})
+<
+		prefix		The names of the variables, instead of
+				"goda_foo": g:{prefix}#config_dir and
+				g:{prefix}#binary.  The binary, its
+				directories and the messages are named
+				after it, "_" and "#" made "-" ("goda-foo"
+				by default).  A plugin not named goda-foo
+				gives its own: >
+			" hello-world.vim, its plugin "hello": the
+			" binary hello-world, g:hello_world#binary
+			let s:goda = goda#configured#new('hello',
+			      \ #{prefix: 'hello_world', status: v:false,
+			      \ dir: expand('<sfile>:p:h:h') . '/go'})
 <
 		The result has:
 		config_dir()	The configuration.
