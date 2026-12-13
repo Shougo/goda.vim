@@ -480,6 +480,22 @@ one: an error says which one is missing or of another type, and the
 		return nil, err
 	}
 <
+`sdk.Func0` to `sdk.Func5` and `sdk.Pure0` to `sdk.Pure5` make a handler of
+a function of typed arguments (0 to 5): the params are decoded into them as
+`sdk.DecodeArgs` does, and its result is returned.  Func is given the
+context and the Host, Pure only the arguments.  An argument of type
+`sdk.Opt[T]` may be missing (the last ones only): `Set` says whether it was
+given (|v:null| too), `Or(def)` is its value or def. >go
+
+	"greet": sdk.Pure2(func(name string, times sdk.Opt[int]) (string, error) {
+		return strings.Repeat("hello, "+name+"\n", times.Or(1)), nil
+	}),
+	"cwd": sdk.Func0(func(ctx context.Context, h sdk.Host) (any, error) {
+		return h.Call(ctx, "getcwd")
+	}),
+<
+A function without arguments refuses any (a handler of its own ignores
+them).
 `sdk.Int(v)` gives the integer of a number in such a value (int64, float64,
 or a json.Number from `sdk.Generic`) and whether it is one: >go
 

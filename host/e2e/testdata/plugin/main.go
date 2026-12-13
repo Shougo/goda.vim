@@ -23,6 +23,12 @@ var scriptSrc []byte
 // script: its functions are called from the binary, nothing in 'runtimepath'.
 var script = vimscript.New("autoload/godatest/script.vim", scriptSrc)
 
+// typed is the result of the method "typed".
+type typed struct {
+	Name string `json:"name"`
+	N    int    `json:"n"`
+}
+
 type testPlugin struct{}
 
 // received are the numbers of "record", in the order handled.
@@ -151,6 +157,11 @@ func (testPlugin) Handlers() map[string]sdk.Handler {
 			fmt.Println("this goes to stdout")
 			return "shout", nil
 		},
+
+		// Typed arguments and result (sdk.Pure2).
+		"typed": sdk.Pure2(func(name string, n sdk.Opt[int]) (typed, error) {
+			return typed{Name: name, N: n.Or(7)}, nil
+		}),
 
 		// Fails as a handler does with arguments of another type.
 		"fail": func(_ context.Context, _ sdk.Host, p []any) (any, error) {

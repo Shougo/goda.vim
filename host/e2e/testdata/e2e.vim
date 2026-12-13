@@ -73,6 +73,10 @@ call s:add("notify_log\t" . json_encode(filter(goda#log(), 'v:val =~# "^\\[notif
 call s:rec('unknown_method', {-> goda#request('test', 'nope')})
 " The error of a handler says the method.
 call s:rec('method_error', {-> goda#request('test', 'fail', 'x')})
+" sdk.Pure2: an optional argument, a struct as the result.
+call s:rec('typed', {-> join(map([goda#request('test', 'typed', 'x'),
+      \ goda#request('test', 'typed', 'y', 3)], {_, r -> r.name . ':' . r.n}), ',')})
+call s:rec('typed_error', {-> goda#request('test', 'typed', 1)})
 call s:rec('unknown_plugin', {-> goda#request('nope', 'echo')})
 
 " Too late: Vim gives up after 500 ms, and the plugin must stay usable.
