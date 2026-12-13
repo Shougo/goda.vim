@@ -152,6 +152,12 @@ func (testPlugin) Handlers() map[string]sdk.Handler {
 			return "shout", nil
 		},
 
+		// Fails as a handler does with arguments of another type.
+		"fail": func(_ context.Context, _ sdk.Host, p []any) (any, error) {
+			var n int
+			return nil, sdk.DecodeArgs(p, &n)
+		},
+
 		// Answers after Vim's request timeout.
 		"slow": func(context.Context, sdk.Host, []any) (any, error) {
 			time.Sleep(2 * time.Second)

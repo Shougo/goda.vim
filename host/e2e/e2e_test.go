@@ -278,6 +278,13 @@ func run(t *testing.T, ed editor, root, script string, f fixtures) {
 	if res["script"] != `"hello, goda"` || res["script_file"] != `"script.vim"` {
 		t.Errorf("the embedded Vim script: %s, %s", res["script"], res["script_file"])
 	}
+	// The method once, in both editors.
+	if v, want := res["method_error"], "EXC goda: test.fail: argument 1: "; !strings.HasPrefix(v, want) {
+		t.Errorf("method_error = %q, want it to start with %q", v, want)
+	}
+	if v, want := res["unknown_method"], `EXC goda: unknown method "test.nope"`; v != want {
+		t.Errorf("unknown_method = %q, want %q", v, want)
+	}
 	if res["stdout"] != `"shout"` {
 		t.Errorf("a stray Println must not break the protocol, got %s", res["stdout"])
 	}

@@ -158,8 +158,9 @@ goda#stop([{plugin}])
 goda#request({plugin}, {method} [, {arg}...])
 		Call {method} of {plugin} and wait for the result.  Throws
 		when the call fails or takes longer than
-		|g:goda#request_timeout|.  Starts {plugin} first when it is
-		not running and |goda#register()| said how.
+		|g:goda#request_timeout|.  The error of the method is thrown
+		as "goda: {plugin}.{method}: {error}".  Starts {plugin} first
+		when it is not running and |goda#register()| said how.
 
                                                          *goda#request_wait()*
 goda#request_wait({plugin}, {method} [, {arg}...])

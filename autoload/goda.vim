@@ -278,7 +278,7 @@ function! s:rpc(inst, name, args, wait = 0) abort
       throw 'goda: no answer to ' . a:name . ' within ' . timeout
             \ . ' ms (g:goda#request_timeout)'
     endif
-    throw r
+    throw s:error(a:name, r)
   endif
   " (Vim has no timeout that means "no limit": about 24 days.)
   let r = a:wait
@@ -288,9 +288,17 @@ function! s:rpc(inst, name, args, wait = 0) abort
     throw 'goda: no answer to ' . a:name . ' (timed out, or the plugin exited)'
   endif
   if has_key(r, 'error')
-    throw 'goda: ' . r.error
+    throw s:error(a:name, r.error)
   endif
   return get(r, 'result', v:null)
+endfunction
+
+" The error MSG of the method NAME ('plugin.method') as it is thrown, with
+" the method: the message of a handler (of sdk.DecodeArgs(), say) tells
+" which argument is wrong, not of which method.  Not twice: "unknown
+" method" names it already.
+function! s:error(name, msg) abort
+  return 'goda: ' . (stridx(a:msg, a:name) < 0 ? a:name . ': ' : '') . a:msg
 endfunction
 
 function! s:route(plugin) abort

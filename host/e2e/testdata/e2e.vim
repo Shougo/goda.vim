@@ -71,6 +71,8 @@ call s:rec('notify_order', {-> goda#request('test', 'notify')})
 call s:add("notify_log\t" . json_encode(filter(goda#log(), 'v:val =~# "^\\[notify\\]"')))
 
 call s:rec('unknown_method', {-> goda#request('test', 'nope')})
+" The error of a handler says the method.
+call s:rec('method_error', {-> goda#request('test', 'fail', 'x')})
 call s:rec('unknown_plugin', {-> goda#request('nope', 'echo')})
 
 " Too late: Vim gives up after 500 ms, and the plugin must stay usable.
