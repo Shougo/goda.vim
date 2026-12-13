@@ -78,19 +78,15 @@ func (hello) Name() string { return "hello" }
 
 func (hello) Handlers() map[string]sdk.Handler {
 	return map[string]sdk.Handler{
-		"greet": func(ctx context.Context, h sdk.Host, params []any) (any, error) {
-			// The arguments: a string (an error otherwise).
-			var name string
-			if err := sdk.DecodeArgs(params, &name); err != nil {
-				return nil, err
-			}
+		// One argument, a string (an error otherwise).
+		"greet": sdk.Func1(func(ctx context.Context, h sdk.Host, name string) (string, error) {
 			// Ask the editor for something: its current working directory.
 			cwd, err := h.Call(ctx, "getcwd")
 			if err != nil {
-				return nil, err
+				return "", err
 			}
 			return fmt.Sprintf("hello, %s, from %s (cwd %v)", name, h.Meta().Host, cwd), nil
-		},
+		}),
 	}
 }
 
@@ -125,6 +121,12 @@ function! hello#greet(name) abort
   return goda#request('hello', 'greet', a:name)
 endfunction
 ```
+
+A plugin that ships its Go module need not build it either:
+`goda#configured#new()` builds the binary into the cache directory when it
+is needed, and again after an update of the plugin. See
+`:help goda-plugin-own` for a whole plugin (its layout, the Go side and
+the Vim script), and `goda#rebuild()` to build it by hand.
 
 If something goes wrong, `echo goda#log()` shows what the binary wrote to
 stderr.

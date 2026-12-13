@@ -590,6 +590,75 @@ per line on stdin: >
 <
 Calls into the editor fail in this mode.
 
+                                                           *goda-plugin-own*
+A plugin of your own, "hello" in the repository hello.vim, as a plugin
+manager installs it: >
+	hello.vim/
+	  autoload/hello.vim	the functions users call
+	  go/go.mod		the Go module of the binary
+	  go/main.go
+<
+go/main.go: the handlers take typed arguments (`sdk.Func` and `sdk.Pure`
+above), and `ScriptVersion` is the version of autoload/hello.vim it goes
+with (an int; goda.vim compares them). >go
+
+	package main
+
+	import (
+		"context"
+		"fmt"
+
+		"github.com/Shougo/goda.vim/host"
+		"github.com/Shougo/goda.vim/sdk"
+	)
+
+	type hello struct{}
+
+	func (hello) Name() string       { return "hello" }
+	func (hello) ScriptVersion() int { return 1 }
+
+	func (hello) Handlers() map[string]sdk.Handler {
+		return map[string]sdk.Handler{
+			"greet": sdk.Func1(func(ctx context.Context, h sdk.Host,
+				name string) (string, error) {
+				cwd, err := h.Call(ctx, "getcwd")
+				if err != nil {
+					return "", err
+				}
+				return fmt.Sprintf("hello, %s (cwd %v)", name, cwd), nil
+			}),
+		}
+	}
+
+	func main() { host.Main(hello{}) }
+<
+Give ctx, the context the handler got, to the calls into the editor: it
+ends when the request is given up.
+
+autoload/hello.vim: |goda#configured#new()| with "dir", the module of the
+plugin, and "prefix", the name of the plugin (instead of goda_hello). >vim
+
+	let s:goda = goda#configured#new('hello', #{version: 1,
+	      \ prefix: 'hello', status: v:false,
+	      \ dir: expand('<sfile>:p:h:h') . '/go'})
+	call s:goda.register()
+
+	function! hello#greet(name) abort
+	  return goda#request('hello', 'greet', a:name)
+	endfunction
+<
+That is all of the Vim script.  The first request builds the binary (with
+"go mod tidy" in go/: commit go.mod and go.sum tidy) into the cache
+directory, "hello/hello" there, and starts it.  It is built again when its
+sources change (|goda#outdated()|: an update of the plugin), and when its
+version is not that of the Vim script.  |goda#rebuild()| builds it by hand,
+and the errors say so.  Bump both versions when the Vim script and the
+binary no longer work together.
+The user may still build a copy of it with g:hello#config_dir (a module
+of their own) or give one with g:hello#binary.
+Errors of a handler are thrown as "goda: hello.greet: ..."; what the
+binary wrote to stderr is in |goda#log()|.
+
                                                               *goda-vimscript*
 The Vim script a binary calls (that of an extension, say) can be embedded in
 it with the package `sdk/vimscript`: the file is in the Go package
