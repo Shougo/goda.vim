@@ -118,6 +118,12 @@ func TestDecodeParams(t *testing.T) {
 	if _, err := custom.DecodeParams(custom.Map{"a": "x"}, p{}); err == nil {
 		t.Error("a bad param is accepted")
 	}
+	if _, err := custom.DecodeParams(custom.Map{"c": 1}, p{}); err == nil {
+		t.Error("an unknown param is accepted")
+	}
+	if _, err := custom.DecodeParams(nil, p{A: 1}); err != nil {
+		t.Errorf("no params: %v", err)
+	}
 }
 
 // The numbers of ToMap are json.Number: a float64 would reach Vim as a

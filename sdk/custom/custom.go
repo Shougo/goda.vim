@@ -249,14 +249,18 @@ func ToMap(o any) (Map, error) {
 }
 
 // DecodeParams is defaults with params over it: the params of a UI, say, as
-// its struct (json tags are the names of the params).
+// its struct (json tags are the names of the params). A param that is not
+// in the struct is an error, as in goda-cmp and goda-fi: a name mistyped is
+// not ignored.
 func DecodeParams[T any](params Map, defaults T) (T, error) {
 	b, err := json.Marshal(params)
 	if err != nil {
 		return defaults, err
 	}
 	p := defaults
-	if err := json.Unmarshal(b, &p); err != nil {
+	dec := json.NewDecoder(bytes.NewReader(b))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&p); err != nil {
 		return defaults, fmt.Errorf("invalid params: %w", err)
 	}
 	return p, nil
