@@ -26,6 +26,9 @@ let s:starters = {}   " plugin name -> binary path or Funcref (goda#register())
 let s:start_failed = {}  " plugin name -> why its start by goda#register() failed
 let s:builds = get(s:, 'builds', {})  " plugin name -> {build, bin} (goda#register())
 let s:rebuilds = get(s:, 'rebuilds', {})  " plugin name -> Funcref (goda#register())
+let s:prebuilds = get(s:, 'prebuilds', {})  " plugin name -> Funcref (goda#register())
+let s:prebuilt = get(s:, 'prebuilt', {})  " binary path -> its build in the background
+let s:background = get(s:, 'background', {})  " the run of goda#rebuild_async(), or {}
 let s:mismatched = ''  " the binary goda#start() refused last for its versions
 let s:starting = {}  " plugin names being started (a starter that asks for its plugin)
 let s:script_versions = get(s:, 'script_versions', {})  " plugin name -> {version, module} (goda#register())
@@ -443,6 +446,16 @@ function! goda#register(plugin, starter, opts = {}) abort
   elseif has_key(s:rebuilds, a:plugin)
     call remove(s:rebuilds, a:plugin)
   endif
+  " The options of goda#build() its build calls it with: what
+  " goda#rebuild_async() builds in the background.
+  if has_key(a:opts, 'prebuild')
+    if type(a:opts.prebuild) != v:t_func
+      throw 'goda: goda#register(): "prebuild" is a Funcref'
+    endif
+    let s:prebuilds[a:plugin] = a:opts.prebuild
+  elseif has_key(s:prebuilds, a:plugin)
+    call remove(s:prebuilds, a:plugin)
+  endif
   " The version of the Vim script of the plugin (sdk.ScriptVersioner): a
   " binary of another is refused by goda#start().
   if has_key(a:opts, 'version')
@@ -470,22 +483,117 @@ function! goda#rebuild(...) abort
     call s:rebuild_one(a:1)
     return
   endif
+  let errors = s:rebuild_all(s:rebuild_names())
+  if !empty(errors)
+    throw join(errors, "\n")
+  endif
+endfunction
+
+" The plugins goda#rebuild() builds without a plugin: one of those a binary
+" serves.
+function! s:rebuild_names() abort
   let done = {}
-  let errors = []
+  let names = []
   for name in sort(filter(keys(s:starters), 's:can_rebuild(v:val)'))
     let key = has_key(s:builds, name) ? s:builds[name].bin : string(s:rebuilds[name])
-    if has_key(done, key)
-      continue
+    if !has_key(done, key)
+      let done[key] = 1
+      call add(names, name)
     endif
-    let done[key] = 1
+  endfor
+  return names
+endfunction
+
+" Build the plugins NAMES again: the errors of those that failed.
+function! s:rebuild_all(names) abort
+  let errors = []
+  for name in a:names
     try
       call s:rebuild_one(name)
     catch
       call add(errors, v:exception)
     endtry
   endfor
+  return errors
+endfunction
+
+" goda#rebuild() in the background: the go commands of the builds run as
+" jobs, one after another (with "prebuild" of goda#register()), and then
+" goda#rebuild() of the plugins (or of PLUGIN) takes the binaries built,
+" unless their sources changed since. Does not wait, and does not throw for
+" a build that fails: its error is shown (and in g:goda#build_log). Called
+" again before it is done, it builds those plugins again after it.
+function! goda#rebuild_async(...) abort
+  if a:0 && !s:can_rebuild(a:1)
+    throw 'goda: goda#rebuild_async(): plugin "' . a:1 . '" has no build (it is not'
+          \ . ' registered with "build" or "rebuild" of goda#register(): build its binary yourself)'
+  endif
+  call s:rebuild_async(a:0 ? [a:1] : s:rebuild_names())
+endfunction
+
+" Is goda#rebuild_async() building?
+function! goda#rebuilding() abort
+  return !empty(s:background)
+endfunction
+
+function! s:rebuild_async(names) abort
+  if !empty(s:background)
+    let s:background.again = uniq(sort(s:background.again + a:names))
+    return
+  endif
+  let s:background = #{names: a:names, queue: [], total: 0, again: []}
+  let bins = {}
+  for name in a:names
+    if !has_key(s:prebuilds, name)
+      continue
+    endif
+    let opts = s:prebuilds[name]()
+    let bin = fnamemodify(expand(opts.bin, 1), ':p')
+    if !has_key(bins, bin)
+      let bins[bin] = 1
+      call add(s:background.queue, extend(copy(opts), #{bin: bin}))
+    endif
+  endfor
+  let s:background.total = len(s:background.queue)
+  call s:background_next()
+endfunction
+
+function! s:background_next() abort
+  let run = s:background
+  if empty(run.queue)
+    " Not in the callback of a job: the plugins stop their binaries.
+    call timer_start(0, function('s:background_done'))
+    return
+  endif
+  let opts = remove(run.queue, 0)
+  let label = get(opts, 'label', 'goda-' . opts.name)
+  call s:progress(printf('goda: building %s in the background (%d/%d)',
+        \ label, run.total - len(run.queue), run.total))
+  call s:prebuild(opts, label, function('s:background_next'))
+endfunction
+
+function! s:background_done(...) abort
+  let run = s:background
+  let s:background = {}
+  let errors = s:rebuild_all(run.names)
   if !empty(errors)
-    throw join(errors, "\n")
+    echohl ErrorMsg
+    for line in split(join(errors, "\n"), "\n")
+      echomsg line
+    endfor
+    echohl None
+  endif
+  " (Those no longer registered are left out.)
+  let again = filter(run.again, 's:can_rebuild(v:val)')
+  if !empty(again)
+    call s:rebuild_async(again)
+  endif
+endfunction
+
+" Show MSG, but not over the command line being typed.
+function! s:progress(msg) abort
+  if mode() !~# '^[cr]'
+    echo a:msg
   endif
 endfunction
 
@@ -796,6 +904,9 @@ function! s:build(opts) abort
     throw label . ': no config directory: ' . dir
   endif
   call mkdir(fnamemodify(bin, ':h'), 'p')
+  if s:install_prebuilt(a:opts, label)
+    return
+  endif
 
   " The module itself: not of a go.work of the user ($GOWORK, or one
   " above it).
@@ -817,17 +928,28 @@ function! s:build(opts) abort
           \ . s:workspace_hint(out, uses)
   endif
 
-  if fnamemodify(get(goda#plugins(), name, ''), ':p') ==# fnamemodify(bin, ':p')
-    call goda#stop(name)
+  call s:install(name, label, tmp, bin)
+  let [out, failed] = s:go(dir, s:list_args, work ==# '' ? 'off' : work)
+  call s:write_stamp(bin, s:stamp(dir, out, failed, uses))
+  call s:built(label, bin, uses)
+endfunction
+
+" Put TMP, built, in the place of BIN: the binary serving NAME is stopped
+" first when it is BIN.
+function! s:install(name, label, tmp, bin) abort
+  if fnamemodify(get(goda#plugins(), a:name, ''), ':p') ==# fnamemodify(a:bin, ':p')
+    call goda#stop(a:name)
   endif
-  if rename(tmp, bin) != 0 && !s:replace_aside(tmp, bin)
-    call delete(tmp)
-    throw label . ': cannot replace ' . bin
+  if rename(a:tmp, a:bin) != 0 && !s:replace_aside(a:tmp, a:bin)
+    call delete(a:tmp)
+    throw a:label . ': cannot replace ' . a:bin
   endif
-  call s:write_stamp(dir, bin, work, uses)
-  echomsg label . ': built ' . bin
-  call s:build_log(label . ': built ' . bin
-        \ . (empty(uses) ? '' : ' (with ' . join(map(copy(uses), 'v:val[1]'), ', ') . ')'))
+endfunction
+
+function! s:built(label, bin, uses) abort
+  echomsg a:label . ': built ' . a:bin
+  call s:build_log(a:label . ': built ' . a:bin
+        \ . (empty(a:uses) ? '' : ' (with ' . join(map(copy(a:uses), 'v:val[1]'), ', ') . ')'))
 endfunction
 
 " Are the sources goda#build() built BIN from newer than it, or gone? 0
@@ -838,9 +960,9 @@ function! goda#outdated(bin) abort
   return s:newer(bin, getftime(bin))
 endfunction
 
-" Write the stamp of BIN, built from the module DIR with the go.work WORK
-" ('' for none) of the modules USES (s:work_uses()): what goda#outdated()
-" compares it with, as make does.
+" Write the stamp of BIN (s:stamp()): what goda#outdated() compares it
+" with, as make does. Of a binary built from the module DIR with the modules
+" USES of the workspace (s:work_uses()):
 "   dir	DIR, and uses USES: the workspace counts too, and one found
 "	only later (the plugins installed after a first build, on a new
 "	machine) builds it again
@@ -854,21 +976,31 @@ endfunction
 "	go.sum
 " The modules of the module cache, of a version, do not change. Without
 " the stamp (go list failed), BIN is never outdated.
-function! s:write_stamp(dir, bin, work, uses) abort
-  let stamp = a:bin . '.stamp'
-  call delete(stamp)
-  let [out, failed] = s:go(a:dir,
-        \ 'list -deps -json=Dir,Standard,Module,GoFiles,CgoFiles,EmbedFiles .',
-        \ a:work ==# '' ? 'off' : a:work)
-  if failed
-    return
+function! s:write_stamp(bin, stamp) abort
+  let file = a:bin . '.stamp'
+  call delete(file)
+  if !empty(a:stamp)
+    call writefile([json_encode(a:stamp)], file)
+  endif
+endfunction
+
+" The arguments of go list for the stamp.
+let s:list_args = 'list -deps -json=Dir,Standard,Module,GoFiles,CgoFiles,EmbedFiles .'
+
+" The stamp of a binary built from the module DIR with the modules USES of
+" the workspace (s:write_stamp()), from the output OUT of go list
+" (s:list_args, with the go.work of the build), FAILED or not: {} when it
+" is not known.
+function! s:stamp(dir, out, failed, uses) abort
+  if a:failed
+    return {}
   endif
   " A stream of objects: one list.
-  let json = matchstr(out, '\%(^\|\n\)\zs{\_.*\n}')->substitute('\n}\n{', '\n},\n{', 'g')
+  let json = matchstr(a:out, '\%(^\|\n\)\zs{\_.*\n}')->substitute('\n}\n{', '\n},\n{', 'g')
   try
     let packages = json_decode('[' . json . ']')
   catch
-    return
+    return {}
   endtry
   let config = s:go_mod(a:dir)[0]
   let git = []
@@ -895,8 +1027,7 @@ function! s:write_stamp(dir, bin, work, uses) abort
     endif
     let modules[m.Dir] = 1
   endfor
-  call writefile([json_encode(#{dir: s:full_dir(a:dir), uses: a:uses,
-        \ git: git, files: files})], stamp)
+  return #{dir: s:full_dir(a:dir), uses: a:uses, git: git, files: files}
 endfunction
 
 " Is a source of BIN (its stamp) newer than the time SINCE, or gone? Or,
@@ -911,8 +1042,15 @@ function! s:newer(bin, since, ...) abort
   catch
     return 0
   endtry
+  return s:deps_newer(deps, a:since, get(a:, 1, 1))
+endfunction
+
+" Is a source of the stamp DEPS newer than the time SINCE, or gone? Or,
+" with WORKSPACE, is the workspace another one?
+function! s:deps_newer(deps, since, workspace) abort
+  let deps = a:deps
   " The workspace another one, or not known (a stamp of an older goda.vim).
-  if get(a:, 1, 1) && (!has_key(deps, 'dir')
+  if a:workspace && (!has_key(deps, 'dir')
         \ || s:work_uses(deps.dir)[0] !=# get(deps, 'uses', []))
     return 1
   endif
@@ -988,6 +1126,190 @@ function! s:go(dir, args, gowork) abort
       let $GOWORK = saved
     endif
   endtry
+endfunction
+
+" ---------------------------------------------------------------------------
+" Building in the background (goda#rebuild_async())
+
+" Run go ARGS (a List) in DIR as a job, with $GOWORK set to GOWORK (unless it
+" is v:null), and call DONE with its output and whether it failed, as
+" s:go() gives them.
+function! s:go_job(dir, args, gowork, Done) abort
+  let st = #{out: [], err: [], ended: 0, failed: 0, Done: a:Done}
+  let cmd = ['go', '-C', a:dir] + a:args
+  let env = a:gowork is v:null ? {} : #{GOWORK: a:gowork}
+  if has('nvim')
+    let opts = #{stdin: 'null', stdout_buffered: v:true, stderr_buffered: v:true,
+          \ on_stdout: function('s:go_job_nvim_out', [st.out]),
+          \ on_stderr: function('s:go_job_nvim_out', [st.err]),
+          \ on_exit: function('s:go_job_nvim_exit', [st])}
+    if !empty(env)
+      let opts.env = env
+    endif
+    try
+      let job = jobstart(cmd, opts)
+    catch
+      let job = -1
+    endtry
+    if job <= 0
+      call timer_start(0, {-> a:Done('cannot run go', 1)})
+    endif
+    return
+  endif
+  let opts = #{in_io: 'null', out_mode: 'raw', err_mode: 'raw',
+        \ out_cb: {_, msg -> add(st.out, msg)},
+        \ err_cb: {_, msg -> add(st.err, msg)},
+        \ close_cb: {_ -> s:go_job_ended(st)},
+        \ exit_cb: {_, status -> s:go_job_ended(st, status)}}
+  if !empty(env)
+    let opts.env = env
+  endif
+  let job = job_start(cmd, opts)
+  if job_status(job) ==# 'fail'
+    call timer_start(0, {-> a:Done('cannot run go', 1)})
+  endif
+endfunction
+
+function! s:go_job_nvim_out(out, job, data, event) abort
+  call add(a:out, join(a:data, "\n"))
+endfunction
+
+function! s:go_job_nvim_exit(st, job, code, event) abort
+  call a:st.Done(join(a:st.out + a:st.err, ''), a:code != 0)
+endfunction
+
+" (Vim: the channel closed, and the job exited with STATUS: in any order.)
+function! s:go_job_ended(st, ...) abort
+  if a:0
+    let a:st.failed = a:1 != 0
+  endif
+  let a:st.ended += 1
+  if a:st.ended == 2
+    call a:st.Done(join(a:st.out, '') . join(a:st.err, ''), a:st.failed)
+  endif
+endfunction
+
+" Build as s:build() does with OPTS, into {bin}.next, with jobs: what
+" s:install_prebuilt() takes. DONE is called once it is done.
+function! s:prebuild(opts, label, Done) abort
+  let bin = a:opts.bin
+  let st = #{opts: a:opts, label: a:label, Done: a:Done, dir: a:opts.dir,
+        \ next: bin . '.next' . (has('win32') ? '.exe' : ''),
+        \ work: bin . '.next.work', uses: [], tidy: ''}
+  if has_key(s:prebuilt, bin)
+    call s:forget_prebuilt(remove(s:prebuilt, bin))
+  endif
+  if !isdirectory(st.dir)
+    call s:prebuilt_failed(st, a:label . ': no config directory: ' . st.dir)
+    return
+  endif
+  call mkdir(fnamemodify(bin, ':h'), 'p')
+  call s:go_job(st.dir, ['mod', 'tidy'], 'off', function('s:prebuild_tidied', [st]))
+endfunction
+
+function! s:prebuild_tidied(st, out, failed) abort
+  let a:st.tidy = a:failed ? a:out : ''
+  try
+    let a:st.uses = s:write_go_work_lines(a:st.dir, a:st.work)
+  catch
+    call s:prebuilt_failed(a:st, a:st.label . ': ' . v:exception)
+    return
+  endtry
+  if empty(a:st.uses)
+    let a:st.work = ''
+    call s:prebuild_go_build(a:st)
+    return
+  endif
+  call s:go_job(a:st.dir, ['work', 'use', '.'], a:st.work,
+        \ function('s:prebuild_work_used', [a:st]))
+endfunction
+
+function! s:prebuild_work_used(st, out, failed) abort
+  if a:failed
+    call s:prebuilt_failed(a:st, a:st.label . ': go work use failed:' . "\n" . a:out)
+    return
+  endif
+  call s:prebuild_go_build(a:st)
+endfunction
+
+function! s:prebuild_go_build(st) abort
+  call delete(a:st.next)
+  call s:go_job(a:st.dir, ['build', '-o', a:st.next, '.'],
+        \ a:st.work ==# '' ? 'off' : a:st.work, function('s:prebuild_go_built', [a:st]))
+endfunction
+
+function! s:prebuild_go_built(st, out, failed) abort
+  if a:failed
+    call delete(a:st.next)
+    call s:prebuilt_failed(a:st, a:st.label . ': go build failed:' . "\n" . a:out
+          \ . (a:st.tidy !=# '' ? "\n" . 'go mod tidy failed too:' . "\n" . a:st.tidy : '')
+          \ . s:workspace_hint(a:out, a:st.uses))
+    return
+  endif
+  call s:go_job(a:st.dir, split(s:list_args), a:st.work ==# '' ? 'off' : a:st.work,
+        \ function('s:prebuild_listed', [a:st]))
+endfunction
+
+function! s:prebuild_listed(st, out, failed) abort
+  let s:prebuilt[a:st.opts.bin] = #{dir: s:full_dir(a:st.dir), uses: a:st.uses,
+        \ next: a:st.next, work: a:st.work, error: '',
+        \ stamp: s:stamp(a:st.dir, a:out, a:failed, a:st.uses)}
+  call a:st.Done()
+endfunction
+
+" (goda#build() throws it, and logs it then.)
+function! s:prebuilt_failed(st, error) abort
+  let s:prebuilt[a:st.opts.bin] = #{dir: s:full_dir(a:st.dir), uses: a:st.uses,
+        \ next: '', work: a:st.work, error: a:error, stamp: {}}
+  call a:st.Done()
+endfunction
+
+" Remove the files of P, a build in the background not used.
+function! s:forget_prebuilt(p) abort
+  for f in [a:p.next, a:p.work, a:p.work . '.sum']
+    if f !=# '' && f !=# '.sum'
+      call delete(f)
+    endif
+  endfor
+endfunction
+
+" Install the binary built in the background for OPTS (s:prebuild()), if it
+" was built from the same module, the same workspace and the same sources:
+" 1 when it is installed. Throws the error of a build in the background that
+" failed (the same build would fail again).
+function! s:install_prebuilt(opts, label) abort
+  let bin = fnamemodify(expand(a:opts.bin, 1), ':p')
+  if !has_key(s:prebuilt, bin)
+    return 0
+  endif
+  let p = remove(s:prebuilt, bin)
+  if p.dir !=# s:full_dir(a:opts.dir) || s:work_uses(a:opts.dir)[0] !=# p.uses
+    call s:forget_prebuilt(p)
+    return 0
+  endif
+  if p.error !=# ''
+    call s:forget_prebuilt(p)
+    throw p.error
+  endif
+  if empty(p.stamp) || !filereadable(p.next) || s:deps_newer(p.stamp, getftime(p.next), 0)
+    call s:forget_prebuilt(p)
+    return 0
+  endif
+  " The go.work, as s:build() leaves it.
+  let work = fnamemodify(bin, ':h') . '/go.work'
+  call delete(work)
+  call delete(work . '.sum')
+  if p.work !=# ''
+    call rename(p.work, work)
+    if filereadable(p.work . '.sum')
+      call rename(p.work . '.sum', work . '.sum')
+    endif
+  endif
+  call s:remove_aside(bin)
+  call s:install(a:opts.name, a:label, p.next, bin)
+  call s:write_stamp(bin, p.stamp)
+  call s:built(a:label, bin, p.uses)
+  return 1
 endfunction
 
 " The module path and the go version of the module DIR: ['', ''] without
@@ -1122,11 +1444,30 @@ endfunction
 " workspace it requires (s:work_uses()), and give its path ('' when it
 " requires none) and the modules used, [module, directory] each.
 function! s:write_go_work(dir, file) abort
+  let uses = s:write_go_work_lines(a:dir, a:file)
+  if empty(uses)
+    return ['', []]
+  endif
+  " The module itself is added by go: the directory as go sees it, which
+  " the build compares with the current directory (go resolves the symbolic
+  " links, /var is /private/var on macOS, and the short names of
+  " MS-Windows).
+  let [out, failed] = s:go(a:dir, 'work use .', a:file)
+  if failed
+    throw 'go work use failed:' . "\n" . out
+  endif
+  return [a:file, uses]
+endfunction
+
+" Write the go.work FILE of the modules of the workspace the module DIR
+" requires, without DIR ("go work use ." adds it), and give those modules
+" ([] and no FILE when it requires none).
+function! s:write_go_work_lines(dir, file) abort
   call delete(a:file)
   call delete(a:file . '.sum')
   let [uses, go] = s:work_uses(a:dir)
   if empty(uses)
-    return ['', []]
+    return []
   endif
   let lines = ['// Written by goda#build(): the plugins installed (g:goda#workspace).']
   if go !=# ''
@@ -1138,15 +1479,7 @@ function! s:write_go_work(dir, file) abort
   endfor
   call add(lines, ')')
   call writefile(lines, a:file)
-  " The module itself is added by go: the directory as go sees it, which
-  " the build compares with the current directory (go resolves the symbolic
-  " links, /var is /private/var on macOS, and the short names of
-  " MS-Windows).
-  let [out, failed] = s:go(a:dir, 'work use .', a:file)
-  if failed
-    throw 'go work use failed:' . "\n" . out
-  endif
-  return [a:file, uses]
+  return uses
 endfunction
 
 " PATH with the separators of the system: "\" on MS-Windows (unless

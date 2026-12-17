@@ -140,6 +140,10 @@ goda#register({plugin}, {starter} [, {opts}])
 				more (waits for what the binary runs, say),
 				or a build of the binary of the user, which
 				has no "build".
+		  prebuild	A |Funcref| that gives the {opts} of
+				|goda#build()| that "rebuild" (or "build")
+				builds with: |goda#rebuild_async()| runs that
+				build in the background first.
 		A plugin bumps its version when its Vim script and its
 		binary no longer work together: its users are told to
 		build again instead of meeting an unknown function.  (A
@@ -170,6 +174,32 @@ goda#rebuild([{plugin}])
 <
 		It is what the errors say to call, for every plugin, with
 		|g:goda#auto_build| 0 too.
+
+                                                        *goda#rebuild_async()*
+goda#rebuild_async([{plugin}])
+		As |goda#rebuild()|, without waiting for the go commands:
+		they run as jobs, a binary after another, for the plugins
+		registered with "prebuild" (|goda#register()|), and the
+		message area tells which one ("goda: building goda-cmp in
+		the background (2/5)").  Once they are all done,
+		|goda#rebuild()| of the plugins puts the binaries built in
+		place of the old ones (the plugins stop their binaries as
+		they do for a build), unless their sources, the module or
+		the workspace changed since: then that binary is built
+		there, as |goda#rebuild()| does.  A plugin with no
+		"prebuild" is built there too.
+		It does not throw for a build that fails: the errors are
+		shown once they are all done (and written to
+		|g:goda#build_log|), and the old binaries keep running.
+		Called again before they are done, it builds those plugins
+		again after them.  The installer of goda-pm.vim calls it
+		after an update. >vim
+
+			call goda#rebuild_async()
+<
+                                                          *goda#rebuilding()*
+goda#rebuilding()
+		|TRUE| while |goda#rebuild_async()| builds.
 
                                                                  *goda#stop()*
 goda#stop([{plugin}])
@@ -348,8 +378,10 @@ goda#configured#new({name} [, {opts}])
 				|goda#register()| of the plugin: with
 				"rebuild" (build() by default), with build()
 				as "build" (and "bin") but for
-				the binary of the user, and with start() as
-				{starter} by default.
+				the binary of the user, with the {opts} of
+				build() as "prebuild" (|goda#rebuild_async()|
+				builds it in the background), and with
+				start() as {starter} by default.
 		start()		Start the binary: it must contain the plugin,
 				and its "status" (if asked) must be "".
 		A plugin calls it at the top of its autoload script: >

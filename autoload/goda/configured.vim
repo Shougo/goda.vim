@@ -35,8 +35,9 @@
 "   register([starter])
 "                     goda#register() of the plugin: with build() as
 "                     "rebuild", and as "build" when the binary is not
-"                     the user's (g:goda_foo#binary), and with start() as
-"                     the starter by default
+"                     the user's (g:goda_foo#binary), with the options of
+"                     goda#build() of build() as "prebuild", and with
+"                     start() as the starter by default
 "   start()           start the binary: it must contain the plugin, and its
 "                     "status" (if asked) must be "" (an invalid
 "                     configuration builds a binary that says why instead)
@@ -116,15 +117,21 @@ function! s:binary(p) abort
 endfunction
 
 function! s:build(p) abort
-  call goda#build(#{name: a:p.name, label: s:label(a:p), dir: s:config_dir(a:p),
-        \ bin: s:binary(a:p)})
+  call goda#build(s:build_opts(a:p))
+endfunction
+
+" The options of goda#build(): "prebuild" of goda#register().
+function! s:build_opts(p) abort
+  return #{name: a:p.name, label: s:label(a:p), dir: s:config_dir(a:p),
+        \ bin: s:binary(a:p)}
 endfunction
 
 function! s:register(p, starter = v:null) abort
   let Starter = a:starter is v:null ? a:p.start : a:starter
   " goda#rebuild() builds the binary of the user too, as asked.
   let opts = extend(copy(a:p._version),
-        \ #{rebuild: a:p._rebuild is v:null ? a:p.build : a:p._rebuild})
+        \ #{rebuild: a:p._rebuild is v:null ? a:p.build : a:p._rebuild,
+        \   prebuild: function('s:build_opts', [a:p])})
   " Not built when it starts for the binary of the user: the user builds it.
   if !has_key(g:, s:var(a:p, 'binary'))
     call extend(opts, #{build: a:p.build, bin: s:binary(a:p)})

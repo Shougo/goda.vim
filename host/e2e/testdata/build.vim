@@ -131,6 +131,77 @@ call s:put('outdated_old_stamp', goda#outdated(s:bin))
 call goda#build(s:opts)
 call s:put('outdated_rebuilt_workspace', goda#outdated(s:bin))
 
+" goda#rebuild_async(): the go commands run in the background, and the
+" rebuild only installs the binary they built: here without go.
+function! s:wait_rebuilt() abort
+  for i in range(1200)
+    if !goda#rebuilding()
+      return 1
+    endif
+    sleep 50m
+  endfor
+  return 0
+endfunction
+let s:touch = ''
+function! s:rebuild_without_go() abort
+  if s:touch !=# ''
+    " The sources changed after the build in the background.
+    sleep 1100m
+    call writefile(readfile(s:touch), s:touch)
+  endif
+  let path = $PATH
+  let $PATH = $GODA_BUILD_DIR . '/none'
+  try
+    call goda#build(s:opts)
+  finally
+    let $PATH = path
+  endtry
+endfunction
+call goda#register('cfg', s:bin, #{build: {-> goda#build(s:opts)}, bin: s:bin,
+      \ rebuild: function('s:rebuild_without_go'), prebuild: {-> s:opts}})
+function! s:built_count() abort
+  return len(filter(readfile(g:goda#build_log), {_, l -> l =~# 'goda-cfg: built '}))
+endfunction
+function! s:next_files() abort
+  return readdir($GODA_BUILD_DIR . '/bin', {n -> n =~# '\.next'})
+endfunction
+sleep 1100m
+call writefile(readfile(s:lib . '/lib.go'), s:lib . '/lib.go')
+let s:built = s:built_count()
+call goda#rebuild_async()
+call s:put('async_running', goda#rebuilding())
+call s:put('async_done', s:wait_rebuilt())
+call s:put('async_built', s:built_count() - s:built)
+call s:put('async_outdated', goda#outdated(s:bin))
+call s:put('async_bin', trim(system(shellescape(s:bin))))
+call s:put('async_go_work', filereadable($GODA_BUILD_DIR . '/bin/go.work'))
+call s:put('async_next', s:next_files())
+" Called again before it is done: built again after it.
+let s:built = s:built_count()
+call goda#rebuild_async()
+call goda#rebuild_async('cfg')
+call s:wait_rebuilt()
+call s:put('async_again', s:built_count() - s:built)
+" The sources changed since: not installed, but built again (which fails
+" without go).
+let s:touch = s:lib . '/lib.go'
+messages clear
+call goda#rebuild_async()
+call s:wait_rebuilt()
+let s:touch = ''
+call s:put('async_changed', goda#outdated(s:bin))
+call s:put('async_changed_error', execute('messages') =~# 'goda-cfg: ')
+call s:put('async_changed_next', s:next_files())
+" A build that fails: its error, without building again.
+let g:goda#workspace = []
+messages clear
+call goda#rebuild_async()
+call s:wait_rebuilt()
+call s:put('async_failed', execute('messages') =~# 'goda-cfg: go build failed:\_.*godalib')
+call s:put('async_failed_bin', trim(system(shellescape(s:bin))))
+let g:goda#workspace = s:ws
+call goda#build(s:opts)
+
 " A configuration that needs a package the plugin installed does not have:
 " the build failure says which module comes from where, and why.
 try
