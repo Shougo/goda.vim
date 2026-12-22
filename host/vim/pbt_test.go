@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"io"
 	"reflect"
+	"slices"
 	"testing"
 	"unicode"
 
@@ -57,10 +58,8 @@ func hasWholeFloat(v any) bool {
 	case float64:
 		return x == float64(int64(x))
 	case []any:
-		for _, e := range x {
-			if hasWholeFloat(e) {
-				return true
-			}
+		if slices.ContainsFunc(x, hasWholeFloat) {
+			return true
 		}
 	case map[string]any:
 		for _, e := range x {
