@@ -5,7 +5,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"github.com/Shougo/goda.vim/sdk"
 	"io"
 	"sync"
 
@@ -186,8 +185,8 @@ func (c *rpc) serveRequest(ctx context.Context, id int64, method string, params 
 			return
 		}
 		// msgpack knows only the generic kinds; a struct or a typed slice
-		// goes through its JSON shape, as it does on Vim.
-		if g, gerr := sdk.Generic(res); gerr == nil {
+		// has its JSON shape, as it does on Vim.
+		if g, gerr := typed(res); gerr == nil {
 			if err = c.send([]any{int64(kindResponse), id, nil, g}); err == nil {
 				return
 			}
@@ -240,9 +239,9 @@ func (c *rpc) dispatchRaw(ctx context.Context, params []any) (any, error) {
 	}
 	enc, err := msgpack.Encode(res)
 	if err != nil {
-		// A struct or a typed slice goes through its JSON shape, as in
+		// A struct or a typed slice has its JSON shape, as in
 		// serveRequest.
-		g, gerr := sdk.Generic(res)
+		g, gerr := typed(res)
 		if gerr != nil {
 			return nil, err
 		}

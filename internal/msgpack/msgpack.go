@@ -2,10 +2,9 @@
 // for Neovim's msgpack-rpc. Values are represented as plain Go values
 // (nil, bool, int64, uint64, float64, string, []any, map[string]any, Ext).
 //
-// Typed data is converted by the caller (core goes through JSON). That costs a
-// copy but keeps this package tiny; a reflect-based codec can replace it later
-// if profiling says so. json.Number is accepted by Encode so that integers
-// survive that conversion.
+// Typed data is converted by the caller (host/nvim, to what JSON would write).
+// That costs a copy but keeps this package tiny. json.Number is accepted by
+// Encode so that integers survive that conversion.
 package msgpack
 
 import (

@@ -32,13 +32,16 @@ func text() pbt.Gen[string] {
 // values is the values a handler gets from Neovim (internal/msgpack): nil,
 // bool, int64, uint64 past int64, float64 (NaN and the infinities
 // included), string, []any and map[string]any.
-func values() pbt.Gen[any] {
+func values() pbt.Gen[any] { return valuesWith(pbt.AnyFloat64()) }
+
+// valuesWith is values with the floats of floats.
+func valuesWith(floats pbt.Gen[float64]) pbt.Gen[any] {
 	leaf := pbt.OneOf(
 		pbt.Just[any](nil),
 		pbt.AsAny(pbt.Bool()),
 		pbt.AsAny(pbt.Int64()),
 		pbt.AsAny(pbt.Uint64Range(math.MaxInt64+1, math.MaxUint64)),
-		pbt.AsAny(pbt.AnyFloat64()),
+		pbt.AsAny(floats),
 		pbt.AsAny(text()),
 	)
 	return pbt.Recursive(leaf, func(self pbt.Gen[any]) pbt.Gen[any] {

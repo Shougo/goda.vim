@@ -96,7 +96,7 @@ func withRaw(hello any) any {
 // normalize gives args as generic values for the msgpack codec. Generic
 // args are sent as they are: sdk.Generic would give the same values, and
 // its JSON round trip costs much for long lists (the items of a
-// completion). Others go through sdk.Generic.
+// completion). Others go through typed.
 func normalize(args []any) (any, error) {
 	if args == nil {
 		return []any{}, nil
@@ -104,7 +104,7 @@ func normalize(args []any) (any, error) {
 	if generic(args) {
 		return args, nil
 	}
-	return sdk.Generic(args)
+	return typed(args)
 }
 
 // generic reports whether v is made of values that sdk.Generic keeps as
