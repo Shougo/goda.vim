@@ -746,8 +746,9 @@ go.mod is still used elsewhere (gopls, say): see |g:goda#workspace|.
 COMPATIBILITY                                             *goda-compatibility*
 
 The API of goda.vim is what plugins are written against:
-- The Go packages `sdk`, `sdk/custom`, `sdk/vimscript`, and `host.Main` with
-  what it takes.
+- The Go packages `sdk`, `sdk/custom`, `sdk/vimscript`, `sdk/e2etest` (for the
+  tests of a plugin in a real Vim and Neovim), and `host.Main` with what it
+  takes.
 - The functions and variables in |goda-functions| and |goda-variables|.
 
 A new function, field or option is added in a minor version.  A change that
