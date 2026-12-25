@@ -164,6 +164,8 @@ func TestBuild(t *testing.T) {
 				"async_changed_next":  "[]",
 				"async_failed":        "1",
 				"async_failed_bin":    "workspace",
+				"async_bad_options":   "[0, 1]",
+				"async_bad_mkdir":     "[0, 1]",
 				"older_plugin":        "example.com/godalib: " + samePath(t, filepath.Join(dir, "lib")) + " (without example.com/godalib/sub)",
 				"older_hint":          "1",
 				"running":             "workspace",

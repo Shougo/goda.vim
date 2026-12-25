@@ -547,8 +547,13 @@ function! s:rebuild_async(names) abort
     if !has_key(s:prebuilds, name)
       continue
     endif
-    let opts = s:prebuilds[name]()
-    let bin = fnamemodify(expand(opts.bin, 1), ':p')
+    try
+      let opts = s:prebuilds[name]()
+      let bin = fnamemodify(expand(opts.bin, 1), ':p')
+    catch
+      " (goda#rebuild() of it says why. Thrown here, the run would never end.)
+      continue
+    endtry
     if !has_key(bins, bin)
       let bins[bin] = 1
       call add(s:background.queue, extend(copy(opts), #{bin: bin}))
@@ -1203,7 +1208,12 @@ function! s:prebuild(opts, label, Done) abort
     call s:prebuilt_failed(st, a:label . ': no config directory: ' . st.dir)
     return
   endif
-  call mkdir(fnamemodify(bin, ':h'), 'p')
+  try
+    call mkdir(fnamemodify(bin, ':h'), 'p')
+  catch
+    call s:prebuilt_failed(st, a:label . ': ' . v:exception)
+    return
+  endtry
   call s:go_job(st.dir, ['mod', 'tidy'], 'off', function('s:prebuild_tidied', [st]))
 endfunction
 

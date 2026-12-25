@@ -201,6 +201,30 @@ call s:put('async_failed', execute('messages') =~# 'goda-cfg: go build failed:\_
 call s:put('async_failed_bin', trim(system(shellescape(s:bin))))
 let g:goda#workspace = s:ws
 call goda#build(s:opts)
+" The options of a build that cannot be had, or its directory not made: the
+" rebuild says why, and the next one runs.
+function! s:bad_prebuild() abort
+  throw 'no options'
+endfunction
+call writefile([], $GODA_BUILD_DIR . '/file')
+for [s:name, s:prebuild] in [
+      \ ['options', function('s:bad_prebuild')],
+      \ ['mkdir', {-> extend(#{bin: $GODA_BUILD_DIR . '/file/bin/cfg'}, s:opts, 'keep')}]]
+  call goda#register('bad', s:bin, #{rebuild: {-> goda#build(s:prebuild())}, prebuild: s:prebuild})
+  messages clear
+  try
+    call goda#rebuild_async('bad')
+  catch
+    call s:put('async_bad_' . s:name . '_thrown', v:exception)
+  endtry
+  let s:i = 0
+  while goda#rebuilding() && s:i < 100
+    sleep 50m
+    let s:i += 1
+  endwhile
+  call s:put('async_bad_' . s:name, [goda#rebuilding(),
+        \ execute('messages') =~# (s:name ==# 'options' ? 'no options' : 'E739')])
+endfor
 
 " A configuration that needs a package the plugin installed does not have:
 " the build failure says which module comes from where, and why.
