@@ -25,11 +25,11 @@ jobs:
           persist-credentials: false
       # host/e2e runs the scenario in every editor it finds.
       - name: Install Vim
-        uses: rhysd/action-setup-vim@v1.6.1
+        uses: rhysd/action-setup-vim@v1.6.2
         with:
           version: stable
       - name: Install Neovim
-        uses: rhysd/action-setup-vim@v1.6.1
+        uses: rhysd/action-setup-vim@v1.6.2
         with:
           neovim: true
           version: stable
@@ -78,12 +78,12 @@ jobs:
           cygpath -w "$d" >> "$GITHUB_PATH"
       - name: Install Vim
         id: vim
-        uses: rhysd/action-setup-vim@v1.6.1
+        uses: rhysd/action-setup-vim@v1.6.2
         with:
           version: stable
       - name: Install Neovim
         id: nvim
-        uses: rhysd/action-setup-vim@v1.6.1
+        uses: rhysd/action-setup-vim@v1.6.2
         with:
           neovim: true
           version: stable
