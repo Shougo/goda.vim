@@ -89,6 +89,13 @@ func TestBuild(t *testing.T) {
 				"plugged/plugin/go.mod":     "module example.com/plugin\n\ngo 1.21\n",
 				"plugged/godalib/go.mod":    "module example.com/godalib\n\ngo 1.21\n",
 				"plugged/godalib/lib.go":    "package godalib\n\nconst Where = \"lazy\"\n",
+				// A configuration that requires two modules.
+				"two/go.mod": "module example.com/two\n\ngo 1.21\n\nrequire (\n" +
+					"\texample.com/another v1.0.0\n\texample.com/godalib v1.0.0\n)\n",
+				"two/main.go": "package main\n\nimport (\n\t_ \"example.com/another\"\n" +
+					"\t_ \"example.com/godalib\"\n)\n\nfunc main() {}\n",
+				"another/go.mod":     "module example.com/another\n\ngo 1.21\n",
+				"another/another.go": "package another\n",
 				// In a git repository: its refs say when it changes.
 				"plugged/godalib/.git/HEAD":            "ref: refs/heads/main\n",
 				"plugged/godalib/.git/refs/heads/main": "0123456789012345678901234567890123456789\n",
@@ -150,6 +157,7 @@ func TestBuild(t *testing.T) {
 				"outdated_found_later":       "1",
 				"outdated_old_stamp":         "1",
 				"outdated_rebuilt_workspace": "0",
+				"outdated_order":             "[2, 0]",
 				// goda#rebuild_outdated().
 				"rebuild_outdated_fresh":   "0",
 				"rebuild_outdated_newer":   "1",

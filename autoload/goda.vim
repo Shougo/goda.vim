@@ -1456,7 +1456,9 @@ endfunction
 
 " The modules of the workspace (s:workspace()) the module DIR requires,
 " [module, directory] each, and the go version of a go.work of them: the
-" newest of theirs and of DIR.
+" newest of theirs and of DIR. The modules are sorted: they are compared with
+" those of a build (s:deps_newer()), and the order of the workspace, which
+" is not the same when it is found, does not change the binary.
 function! s:work_uses(dir) abort
   let requires = s:go_requires(a:dir)
   let go = s:go_mod(a:dir)[1]
@@ -1474,7 +1476,7 @@ function! s:work_uses(dir) abort
       let go = module_go
     endif
   endfor
-  return [uses, go]
+  return [sort(uses), go]
 endfunction
 
 " Write the go.work FILE of the module DIR and the modules of the

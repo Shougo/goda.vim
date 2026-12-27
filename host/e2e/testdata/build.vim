@@ -131,6 +131,21 @@ call s:put('outdated_old_stamp', goda#outdated(s:bin))
 call goda#build(s:opts)
 call s:put('outdated_rebuilt_workspace', goda#outdated(s:bin))
 
+" The order of the workspace does not count (that of g:goda#workspace is not
+" that of the modules found without it).
+let s:two = #{name: 'two', dir: $GODA_BUILD_DIR . '/two', bin: s:bin . '-two'}
+let g:goda#workspace = [$GODA_BUILD_DIR . '/lib', $GODA_BUILD_DIR . '/another']
+try
+  call goda#build(s:two)
+  call reverse(g:goda#workspace)
+  call s:put('outdated_order', [
+        \ len(json_decode(join(readfile(s:two.bin . '.stamp'), '')).uses),
+        \ goda#outdated(s:two.bin)])
+catch
+  call s:put('outdated_order', v:exception)
+endtry
+let g:goda#workspace = s:ws
+
 " goda#rebuild_async(): the go commands run in the background, and the
 " rebuild only installs the binary they built: here without go.
 function! s:wait_rebuilt() abort
