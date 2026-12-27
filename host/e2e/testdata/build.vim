@@ -201,6 +201,22 @@ call s:put('async_failed', execute('messages') =~# 'goda-cfg: go build failed:\_
 call s:put('async_failed_bin', trim(system(shellescape(s:bin))))
 let g:goda#workspace = s:ws
 call goda#build(s:opts)
+" goda#rebuild_outdated(): only what needs it.
+function! s:count_outdated() abort
+  let built = s:built_count()
+  call goda#rebuild_outdated()
+  call s:wait_rebuilt()
+  return s:built_count() - built
+endfunction
+call s:put('rebuild_outdated_fresh', s:count_outdated())
+sleep 1100m
+call writefile(readfile(s:lib . '/lib.go'), s:lib . '/lib.go')
+call s:put('rebuild_outdated_newer', s:count_outdated())
+call s:put('rebuild_outdated_again', s:count_outdated())
+call delete(s:bin . '.stamp')
+call s:put('rebuild_outdated_unknown', s:count_outdated())
+call delete(s:bin)
+call s:put('rebuild_outdated_none', s:count_outdated())
 " The options of a build that cannot be had, or its directory not made: the
 " rebuild says why, and the next one runs.
 function! s:bad_prebuild() abort

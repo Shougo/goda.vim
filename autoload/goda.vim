@@ -531,7 +531,34 @@ function! goda#rebuild_async(...) abort
   call s:rebuild_async(a:0 ? [a:1] : s:rebuild_names())
 endfunction
 
-" Is goda#rebuild_async() building?
+" goda#rebuild_async() of the binaries that need it: those whose sources are
+" newer (goda#outdated()), that are not there, or whose sources are not known
+" (no stamp). The others are left as they are, and keep running.
+function! goda#rebuild_outdated() abort
+  let names = filter(s:rebuild_names(), 's:needs_rebuild(v:val)')
+  if !empty(names)
+    call s:rebuild_async(names)
+  endif
+endfunction
+
+" Does the binary of PLUGIN need goda#rebuild_outdated()?
+function! s:needs_rebuild(plugin) abort
+  if has_key(s:builds, a:plugin)
+    let bin = s:builds[a:plugin].bin
+  elseif has_key(s:prebuilds, a:plugin)
+    try
+      let bin = fnamemodify(expand(s:prebuilds[a:plugin]().bin, 1), ':p')
+    catch
+      " (Its rebuild says why.)
+      return 1
+    endtry
+  else
+    return 1
+  endif
+  return !filereadable(bin) || !filereadable(bin . '.stamp') || goda#outdated(bin)
+endfunction
+
+" Is goda#rebuild_async() (or goda#rebuild_outdated()) building?
 function! goda#rebuilding() abort
   return !empty(s:background)
 endfunction

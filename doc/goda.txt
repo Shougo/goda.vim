@@ -192,14 +192,26 @@ goda#rebuild_async([{plugin}])
 		shown once they are all done (and written to
 		|g:goda#build_log|), and the old binaries keep running.
 		Called again before they are done, it builds those plugins
-		again after them.  The installer of goda-pm.vim calls it
-		after an update. >vim
+		again after them. >vim
 
 			call goda#rebuild_async()
 <
+                                                     *goda#rebuild_outdated()*
+goda#rebuild_outdated()
+		As |goda#rebuild_async()| without {plugin}, of the binaries
+		that need it only: those whose sources are newer
+		(|goda#outdated()|), that are not there, or whose sources
+		are not known (not built by |goda#build()|).  The others
+		are neither built nor stopped.  The installer of
+		goda-pm.vim calls it after an update: an update of plugins
+		that no binary is built from builds nothing. >vim
+
+			call goda#rebuild_outdated()
+<
                                                           *goda#rebuilding()*
 goda#rebuilding()
-		|TRUE| while |goda#rebuild_async()| builds.
+		|TRUE| while |goda#rebuild_async()| or
+		|goda#rebuild_outdated()| builds.
 
                                                                  *goda#stop()*
 goda#stop([{plugin}])

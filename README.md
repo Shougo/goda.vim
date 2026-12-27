@@ -127,7 +127,8 @@ A plugin that ships its Go module need not build it either:
 is needed, and again after an update of the plugin. See
 `:help goda-plugin-own` for a whole plugin (its layout, the Go side and
 the Vim script), and `goda#rebuild()` to build it by hand
-(`goda#rebuild_async()` in the background).
+(`goda#rebuild_async()` in the background, `goda#rebuild_outdated()` only
+what needs it).
 
 If something goes wrong, `echo goda#log()` shows what the binary wrote to
 stderr.

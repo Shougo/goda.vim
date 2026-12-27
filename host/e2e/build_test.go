@@ -150,6 +150,12 @@ func TestBuild(t *testing.T) {
 				"outdated_found_later":       "1",
 				"outdated_old_stamp":         "1",
 				"outdated_rebuilt_workspace": "0",
+				// goda#rebuild_outdated().
+				"rebuild_outdated_fresh":   "0",
+				"rebuild_outdated_newer":   "1",
+				"rebuild_outdated_again":   "0",
+				"rebuild_outdated_unknown": "1",
+				"rebuild_outdated_none":    "1",
 				// goda#rebuild_async().
 				"async_running":       "1",
 				"async_done":          "1",
