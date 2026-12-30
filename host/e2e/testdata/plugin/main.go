@@ -58,6 +58,9 @@ func (testPlugin) Close(context.Context) error {
 func (testPlugin) Handlers() map[string]sdk.Handler {
 	return map[string]sdk.Handler{
 		"echo": func(_ context.Context, _ sdk.Host, p []any) (any, error) { return p, nil },
+		"dict": func(_ context.Context, _ sdk.Host, _ []any) (any, error) {
+			return map[string]any{"a": 1, "b": 2, "c": 3, "d": 4, "lines": []any{}}, nil
+		},
 		// status, as that of the plugins of goda#configured#new(): what is
 		// wrong with the configuration ($GODA_TEST_STATUS).
 		"status": func(context.Context, sdk.Host, []any) (any, error) {

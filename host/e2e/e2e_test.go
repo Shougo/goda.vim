@@ -174,6 +174,7 @@ func run(t *testing.T, ed editor, root, script string, f fixtures) {
 		"echo_whole_float":      `"[1.0, [-3.0], {'f': 0.0}]"`,
 		"echo_empty":            `"[{}, [], {'d': {}}]"`,
 		"echo_newline":          `["a\nb","c"]`,
+		"change_dict":           `{"a":0,"b":0,"c":0,"d":0,"lines":0}`,
 		"meta":                  `"` + ed.name + `"`,
 		// Still usable after a request timed out (Vim) or took long (Neovim),
 		// after a notification, and after the late answer arrived.

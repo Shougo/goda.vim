@@ -270,7 +270,12 @@ function! s:rpc(inst, name, args, wait = 0) abort
       if ok
         " Lua gives the bytes as a Blob when they have a NUL, else as a
         " String: then msgpackparse() takes its lines.
-        return msgpackparse(type(r) == v:t_blob ? r : split(r, "\n", 1))[0]
+        let r = msgpackparse(type(r) == v:t_blob ? r : split(r, "\n", 1))[0]
+        " The items of a dict of msgpackparse() may be read-only (E46): it
+        " leaves their flags unset. Those of a copy are not. (No deepcopy():
+        " it takes as long as msgpackparse(), and breaks the special dicts,
+        " whose _TYPE is compared with "is".)
+        return type(r) == v:t_dict ? copy(r) : r
       endif
     else
       let [ok, r] = v:lua.require'goda'.request(a:inst.chan, timeout, a:name, a:args)

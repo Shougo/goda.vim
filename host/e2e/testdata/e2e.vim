@@ -55,6 +55,21 @@ call s:rec('echo', {-> goda#request('test', 'echo', 1, 2.5, 'x', [v:true, v:null
 call s:rec('echo_whole_float', {-> string(goda#request('test', 'echo', 1.0, [-3.0], {'f': 0.0}))})
 " An empty dict stays a dict, an empty list a list.
 call s:rec('echo_empty', {-> string(goda#request('test', 'echo', {}, [], {'d': {}}))})
+" The items of a dict can be changed: msgpackparse() of Neovim leaves their
+" flags unset, read-only when the memory they get is that of the strings of
+" 0xff.
+function! s:change_dict() abort
+  for _ in range(200)
+    let strings = map(range(5), 'repeat("\xff", 24 + v:val)')
+    unlet strings
+    let d = goda#request('test', 'dict')
+    for k in keys(d)
+      let d[k] = 0
+    endfor
+  endfor
+  return d
+endfunction
+call s:rec('change_dict', function('s:change_dict'))
 " A newline in a String (Neovim reads the bytes as lines when there is no
 " NUL in them).
 call s:rec('echo_newline', {-> goda#request('test', 'echo', "a\nb", 'c')})
