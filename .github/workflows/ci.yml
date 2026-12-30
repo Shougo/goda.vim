@@ -42,7 +42,9 @@ jobs:
       - run: go version && vim --version | head -n 3 && nvim --version | head -n 1
       - run: gofmt -l . | tee /dev/stderr | (! read)
       - run: go vet ./...
-      - run: go test -race ./...
+      # -count=1: go test does not see that the scripts the editors read (Vim
+      # script, Lua) change, and gives the result in the cache of setup-go.
+      - run: go test -race -count=1 ./...
 
   # Windows and macOS: the same tests, end-to-end ones included (job
   # control, pipes and stopping a job differ there), without the race
@@ -98,7 +100,8 @@ jobs:
           GODA_VIM: ${{ steps.vim.outputs.executable }}
           GODA_NVIM: ${{ steps.nvim.outputs.executable }}
       - run: go vet ./...
-      - run: go test ./...
+      # (-count=1: as above.)
+      - run: go test -count=1 ./...
         env:
           GODA_VIM: ${{ steps.vim.outputs.executable }}
           GODA_NVIM: ${{ steps.nvim.outputs.executable }}
